@@ -534,8 +534,13 @@
         { name: 'TV·거실장', w: 160, h: 40, color: '#b89668' },
         { name: '싱크대', w: 240, h: 65, color: '#cbd5e1' },
         { name: '냉장고', w: 90, h: 75, color: '#e2e8f0' },
+        { name: '김치냉장고', w: 70, h: 70, color: '#e2e8f0' },
         { name: '세탁기', w: 70, h: 75, color: '#e2e8f0' },
+        { name: '건조기', w: 70, h: 75, color: '#e2e8f0' },
+        { name: '식기세척기', w: 60, h: 60, color: '#e2e8f0' },
+        { name: '스타일러', w: 60, h: 60, color: '#cbd5e1' },
         { name: '에어컨', w: 45, h: 45, color: '#f1f5f9' },
+        { name: '공기청정기', w: 40, h: 40, color: '#f1f5f9' },
         { name: '보일러', w: 60, h: 60, color: '#e2e8f0' }
       ];
 
@@ -861,19 +866,19 @@
           inner = `
             <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#c8a274" stroke="${stroke}" stroke-width="${sw}" />
             <rect x="${x + w * 0.15}" y="${y + h / 2 - 4}" width="${w * 0.7}" height="8" rx="2" fill="#1e293b" />`;
-        } else if (n.includes('세탁기')) {
+        } else if (n.includes('세탁기') || n.includes('건조기')) {
           inner = `
             <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#f1f5f9" stroke="${isSel ? '#2563eb' : '#475569'}" stroke-width="${sw}" />
             <circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.max(8, Math.min(w, h) * 0.32)}" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4" />
-            <circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.max(4, Math.min(w, h) * 0.16)}" fill="#94a3b8" />`;
-        } else if (n.includes('에어컨')) {
+            <circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.max(4, Math.min(w, h) * 0.16)}" fill="${n.includes('건조기') ? '#fed7aa' : '#94a3b8'}" />`;
+        } else if (n.includes('에어컨') || n.includes('공기청정기')) {
           inner = `
             <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="#f8fafc" stroke="${isSel ? '#2563eb' : '#0284c7'}" stroke-width="${sw}" />
             <circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.max(6, Math.min(w, h) * 0.28)}" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.3" />`;
-        } else if (n.includes('보일러')) {
+        } else if (n.includes('보일러') || n.includes('식기세척기') || n.includes('스타일러')) {
           inner = `
             <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#e2e8f0" stroke="${isSel ? '#2563eb' : '#475569'}" stroke-width="${sw}" />
-            <circle cx="${x + w * 0.35}" cy="${y + h * 0.35}" r="4" fill="#ef4444" />
+            <circle cx="${x + w * 0.35}" cy="${y + h * 0.35}" r="4" fill="${n.includes('보일러') ? '#ef4444' : '#3b82f6'}" />
             <rect x="${x + 8}" y="${y + h - 14}" width="${Math.max(12, w - 16)}" height="6" rx="2" fill="#94a3b8" />`;
         } else if (n.includes('옷장') || n.includes('책장')) {
           inner = `
@@ -1841,6 +1846,74 @@
           roomPlan.push(`🐾 <b>반려동물</b>: 거실 중앙 90cm 이상 동선과 세탁기·보일러 주변 접근 차단, 소파 하부 청소 여유를 확보하세요.`);
         }
 
+        // 4. Storage (Clothes cm & Shoes pairs) + Age-appropriate Appliances
+        const storageAndAppliance = [];
+        let wardrobeWidthCm = 0;
+        const furnNamesAll = state.furniture.map(f => f.name || '').join(' ');
+        state.furniture.forEach(f => {
+          if ((f.name || '').includes('옷장')) wardrobeWidthCm += Math.max(f.w, f.h);
+        });
+
+        let adultCnt = isSolo ? 1 : (fam === '부부' ? 2 : (isWeekend ? 1.5 : (isSingleParent ? 1 : 2)));
+        if (hasElder) adultCnt += 1;
+        let childWardrobeNeed = 0;
+        let shoePerPerson = 10;
+        let headCount = Math.ceil(adultCnt);
+        kids.forEach(k => {
+          if (k === '자녀 없음') return;
+          const two = k.includes('남남') || k.includes('여여') || k.includes('남여');
+          const nKids = two ? 2 : 1;
+          headCount += nKids;
+          if (k.includes('유아·초등')) childWardrobeNeed += nKids * 60;
+          else if (k.includes('중·고등')) childWardrobeNeed += nKids * (k.includes('여여') ? 100 : 80);
+          else childWardrobeNeed += nKids * 95;
+        });
+
+        const minWardrobeCm = Math.round(adultCnt * 95 + childWardrobeNeed);
+        if (wardrobeWidthCm < minWardrobeCm) {
+          storageAndAppliance.push(`👗 <b>최소 옷 수납 부족</b>: ${headCount}인 가구 기준 최소 옷장 폭 <b>약 ${minWardrobeCm}cm</b>(계절옷·외투 포함)가 필요한데 현재 <b>${wardrobeWidthCm}cm</b>예요. ${minWardrobeCm - wardrobeWidthCm}cm만큼 옷장·행거 또는 팬트리 수납을 보강해야 해요.`);
+        } else {
+          storageAndAppliance.push(`👗 <b>옷 수납 적정</b>: 필요 최소 폭(${minWardrobeCm}cm) 대비 현재 옷장 <b>${wardrobeWidthCm}cm</b>로 넉넉해요.`);
+        }
+
+        const minShoes = headCount * shoePerPerson;
+        const entryRm = state.rooms.find(r => r.kind === 'entry');
+        if (entryRm) {
+          const entryMaxSide = Math.max(entryRm.w, entryRm.h);
+          if (entryMaxSide < 150 && headCount >= 3) {
+            storageAndAppliance.push(`👟 <b>신발 수납 경고</b>: ${headCount}인 기준 최소 신발 <b>${minShoes}켤레</b>(운동화·구두·장화·슬리퍼) 보관이 필요한데 현관(${entryRm.w}×${entryRm.h}cm)이 좁아 상시 신발장(약 15~20켤레) 외 <b>계절 신발은 발코니·팬트리 순환 보관</b>이 필수예요.`);
+          } else {
+            storageAndAppliance.push(`👟 <b>신발 수납</b>: ${headCount}인 기준 최소 <b>${minShoes}켤레</b> — 현관(${entryRm.w}×${entryRm.h}cm) 벽면에 100cm 이상 키큰 신발장 배치를 권장해요.`);
+          }
+        } else {
+          storageAndAppliance.push(`👟 <b>신발 수납</b>: ${headCount}인 기준 최소 <b>${minShoes}켤레</b> 보관용 현관 신발장 위치를 잡아 두세요.`);
+        }
+
+        const missingBase = [];
+        if (!furnNamesAll.includes('냉장고')) missingBase.push('냉장고');
+        if (!furnNamesAll.includes('세탁기')) missingBase.push('세탁기');
+        if (!furnNamesAll.includes('에어컨')) missingBase.push('에어컨');
+        if (missingBase.length > 0) {
+          storageAndAppliance.push(`🔌 <b>기본 필수 가전 미배치</b>: ${missingBase.join(', ')} 자리가 아직 없어요.`);
+        }
+
+        const ageAppliance = [];
+        if (kids.some(k => k.includes('유아·초등'))) {
+          if (!furnNamesAll.includes('건조기')) ageAppliance.push('<b>건조기</b>(잦은 세탁·이불)');
+          if (!furnNamesAll.includes('공기청정기')) ageAppliance.push('<b>공기청정기</b>(거실·아이방)');
+        }
+        if (kids.some(k => k.includes('중·고등') || k.includes('대학생'))) {
+          if (!furnNamesAll.includes('스타일러')) ageAppliance.push('<b>의류관리기</b>(교복·외투)');
+          ageAppliance.push('<b>각 방 냉방(벽걸이 에어컨)</b>');
+        }
+        if (hasElder || headCount >= 4) {
+          if (!furnNamesAll.includes('김치냉장고')) ageAppliance.push('<b>김치냉장고·보조냉장고</b>');
+          if (!furnNamesAll.includes('식기세척기')) ageAppliance.push('<b>식기세척기</b>(4인 이상 설거지 부담 절감)');
+        }
+        if (ageAppliance.length > 0) {
+          storageAndAppliance.push(`🏠 <b>연령·세대별 권장 가전</b>: ${ageAppliance.join(', ')} 설치 공간(콘센트·배수)을 도면에 미리 남겨 두세요.`);
+        }
+
         const headerLabel = `${fam} · ${kids.join(', ')}${life.length ? ' · ' + life.join(', ') : ''}`;
         let out = `<div style="font-weight:700;color:var(--primary);margin-bottom:8px;">📋 ${escapeHtml(headerLabel)}</div>`;
         if (warnings.length > 0) {
@@ -1850,6 +1923,9 @@
         }
         if (roomPlan.length > 0) {
           out += `<div style="margin-bottom:8px;"><b>🏠 세대 맞춤 방 배정·분리 진단</b><br>${roomPlan.join('<br><br>')}</div>`;
+        }
+        if (storageAndAppliance.length > 0) {
+          out += `<div style="margin-bottom:8px;"><b>🧺 최소 옷·신발 수납 &amp; 필수 가전</b><br>${storageAndAppliance.join('<br>')}</div>`;
         }
         if (spaceAdjust.length > 0) {
           out += `<div><b>📐 줄이거나 늘려야 할 부분</b><br>${spaceAdjust.join('<br>')}</div>`;
