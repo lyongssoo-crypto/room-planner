@@ -293,6 +293,7 @@
         <div class="canvas-toolbar">
           <div class="pill-info" id="summaryPill">32평 아파트 · 방 3 · 화 2 · 발 1</div>
           <div class="inline-row">
+            <button type="button" class="btn btn-primary btn-sm" id="toggle3dBtn">🧊 3D 보기</button>
             <button type="button" class="btn btn-secondary btn-sm" id="autoArrangeBtn">🔄 자동 정렬</button>
             <button type="button" class="btn btn-secondary btn-sm" id="zoomOutBtn">−</button>
             <button type="button" class="btn btn-secondary btn-sm" id="zoomResetBtn">100%</button>
@@ -302,6 +303,10 @@
 
         <div class="canvas-wrap" id="canvasWrap">
           <svg id="plannerSvg" viewBox="0 0 1100 820" preserveAspectRatio="xMidYMid meet"></svg>
+          <canvas id="planner3dCanvas" class="hidden" style="width:100%;height:100%;display:block;touch-action:none;"></canvas>
+        </div>
+        <div id="hint3dBar" class="hidden" style="font-size:11.5px;color:var(--primary);font-weight:700;text-align:center;margin-top:6px;">
+          🧊 3D 입체 뷰 · 한 손가락으로 끌어서 360° 회전 · + / − 확대
         </div>
 
         <div class="legend-row">
@@ -1991,9 +1996,265 @@
         showToast('가구를 모두 비웠어요');
       });
 
-      loadSaved();
+        loadSaved();
       syncStep1UI();
       setStep(state.step);
+
+      // ===== 3D ISOMETRIC / PERSPECTIVE VIEW =====
+      let is3D = false;
+      let camYaw = -0.62;   // radians
+      let camPitch = 0.68;  // radians
+      const canvas3d = document.getElementById('planner3dCanvas');
+      const toggle3dBtn = document.getElementById('toggle3dBtn');
+      const hint3dBar = document.getElementById('hint3dBar');
+
+      function project3d(px, py, pz, cx, cy, scale, W, H) {
+        const dx = px - cx;
+        const dy = py - cy;
+        const cosY = Math.cos(camYaw), sinY = Math.sin(camYaw);
+        const rx = dx * cosY - dy * sinY;
+        const ry = dx * sinY + dy * cosY;
+        const cosP = Math.cos(camPitch), sinP = Math.sin(camPitch);
+        const sx = rx * scale + W / 2;
+        const sy = (ry * sinP - pz * cosP) * scale + H * 0.56;
+        const depth = ry * cosP + pz * sinP;
+        return { x: sx, y: sy, depth };
+      }
+
+      function addBoxFaces(faces, x, y, z, w, d, h, colTop, colSide1, colSide2, strokeCol) {
+        const pts = [
+          [x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z],
+          [x, y, z + h], [x + w, y, z + h], [x + w, y + d, z + h], [x, y + d, z + h]
+        ];
+        const quads = [
+          { idx: [4, 5, 6, 7], col: colTop },
+          { idx: [0, 1, 5, 4], col: colSide1 },
+          { idx: [1, 2, 6, 5], col: colSide2 },
+          { idx: [2, 3, 7, 6], col: colSide1 },
+          { idx: [3, 0, 4, 7], col: colSide2 }
+        ];
+        quads.forEach(q => {
+          faces.push({
+            pts: q.idx.map(i => pts[i]),
+            col: q.col,
+            stroke: strokeCol || 'rgba(30,41,59,0.35)'
+          });
+        });
+      }
+
+      function render3D() {
+        if (!is3D) return;
+        const wrap = document.getElementById('canvasWrap');
+        const dpr = window.devicePixelRatio || 1;
+        const W = wrap.clientWidth || 360;
+        const H = wrap.clientHeight || 420;
+        canvas3d.width = Math.round(W * dpr);
+        canvas3d.height = Math.round(H * dpr);
+        const ctx = canvas3d.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Background gradient
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, '#f8fafc');
+        grad.addColorStop(1, '#e2e8f0');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+
+        if (state.rooms.length === 0) return;
+
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        state.rooms.forEach(r => {
+          minX = Math.min(minX, r.x); minY = Math.min(minY, r.y);
+          maxX = Math.max(maxX, r.x + r.w); maxY = Math.max(maxY, r.y + r.h);
+        });
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        const span = Math.max(400, maxX - minX, maxY - minY);
+        const scale = (Math.min(W, H) * 0.72 / span) * state.zoom;
+
+        const floorFaces = [];
+        const objFaces = [];
+
+        // 1. Floor slabs per room
+        state.rooms.forEach(rm => {
+          let floorCol = '#e6c9a2'; // warm oak wood
+          if (rm.kind === 'bath' || rm.kind === 'entry' || rm.kind === 'utility') floorCol = '#cbd5e1';
+          else if (rm.kind === 'balcony' || rm.kind === 'terrace') floorCol = '#d1fae5';
+          else if (rm.kind === 'kitchen') floorCol = '#ede0cc';
+
+          floorFaces.push({
+            pts: [
+              [rm.x, rm.y, 0], [rm.x + rm.w, rm.y, 0],
+              [rm.x + rm.w, rm.y + rm.h, 0], [rm.x, rm.y + rm.h, 0]
+            ],
+            col: floorCol,
+            stroke: '#94a3b8',
+            label: rm.name,
+            lx: rm.x + rm.w / 2,
+            ly: rm.y + rm.h / 2
+          });
+
+          // 2. Extruded walls (140cm cutaway height) with door/window segments
+          const wallH = (rm.kind === 'balcony' || rm.kind === 'terrace') ? 55 : 140;
+          const wt = 10;
+          const roomOps = state.openings.filter(o => o.roomId === rm.id);
+
+          const buildWall = (wallName, x1, y1, x2, y2, isHoriz) => {
+            const wallLen = isHoriz ? Math.abs(x2 - x1) : Math.abs(y2 - y1);
+            const ops = roomOps.filter(o => o.wall === wallName).map(o => {
+              const len = Math.min(o.len, Math.max(30, wallLen - 16));
+              const pos = typeof o.pos === 'number' ? o.pos : 0.5;
+              const start = 8 + Math.max(0, wallLen - len - 16) * pos;
+              return { type: o.type, start, end: start + len };
+            }).sort((a, b) => a.start - b.start);
+
+            let cur = 0;
+            const segs = [];
+            ops.forEach(op => {
+              if (op.start > cur) segs.push({ kind: 'wall', s: cur, e: op.start });
+              segs.push({ kind: op.type, s: op.start, e: op.end });
+              cur = Math.max(cur, op.end);
+            });
+            if (cur < wallLen) segs.push({ kind: 'wall', s: cur, e: wallLen });
+
+            segs.forEach(sg => {
+              const slen = sg.e - sg.s;
+              if (slen < 2) return;
+              const bx = isHoriz ? x1 + sg.s : x1 - wt / 2;
+              const by = isHoriz ? y1 - wt / 2 : y1 + sg.s;
+              const bw = isHoriz ? slen : wt;
+              const bd = isHoriz ? wt : slen;
+
+              if (sg.kind === 'wall') {
+                addBoxFaces(objFaces, bx, by, 0, bw, bd, wallH, '#64748b', '#f8fafc', '#e2e8f0', 'rgba(51,65,85,0.45)');
+              } else if (sg.kind === 'door' || sg.kind === 'sliding') {
+                addBoxFaces(objFaces, bx, by, 0, bw, bd, wallH * 0.86, '#92400e', '#b45309', '#78350f', 'rgba(69,26,3,0.6)');
+              } else if (sg.kind === 'window') {
+                addBoxFaces(objFaces, bx, by, 0, bw, bd, 45, '#cbd5e1', '#f1f5f9', '#e2e8f0', 'rgba(51,65,85,0.4)');
+                addBoxFaces(objFaces, bx, by, 45, bw, bd, wallH - 55, '#bae6fd', '#7dd3fc', '#38bdf8', 'rgba(2,132,199,0.55)');
+              }
+            });
+          };
+
+          buildWall('top', rm.x, rm.y, rm.x + rm.w, rm.y, true);
+          buildWall('bottom', rm.x, rm.y + rm.h, rm.x + rm.w, rm.y + rm.h, true);
+          buildWall('left', rm.x, rm.y, rm.x, rm.y + rm.h, false);
+          buildWall('right', rm.x + rm.w, rm.y, rm.x + rm.w, rm.y + rm.h, false);
+        });
+
+        // 3. 3D Furniture
+        state.furniture.forEach(f => {
+          const n = f.name || '';
+          if (n.includes('2층')) {
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 35, '#d6b384', '#b89668', '#9c7b50');
+            addBoxFaces(objFaces, f.x + 4, f.y + 4, 35, f.w - 8, f.h - 8, 15, '#fff', '#f1f5f9', '#e2e8f0');
+            addBoxFaces(objFaces, f.x, f.y, 105, f.w, f.h, 25, '#c49b66', '#a47e4e', '#8c693e');
+            addBoxFaces(objFaces, f.x + 4, f.y + 4, 130, f.w - 8, f.h - 8, 15, '#f8fafc', '#e2e8f0', '#cbd5e1');
+          } else if (n.includes('침대')) {
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 28, '#cba574', '#b38b59', '#997343');
+            addBoxFaces(objFaces, f.x + 4, f.y + 4, 28, f.w - 8, f.h - 8, 18, '#f8fafc', '#e2e8f0', '#cbd5e1');
+            addBoxFaces(objFaces, f.x + 8, f.y + 8, 46, f.w - 16, Math.min(35, f.h * 0.22), 10, '#fff', '#e2e8f0', '#cbd5e1');
+          } else if (n.includes('소파')) {
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 42, '#94a3b8', '#64748b', '#475569');
+            addBoxFaces(objFaces, f.x, f.y, 42, f.w, Math.min(26, f.h * 0.3), 38, '#cbd5e1', '#94a3b8', '#64748b');
+          } else if (n.includes('식탁')) {
+            addBoxFaces(objFaces, f.x, f.y, 65, f.w, f.h, 8, '#d6b384', '#b89668', '#9c7b50');
+            addBoxFaces(objFaces, f.x + 8, f.y + 8, 0, 12, 12, 65, '#9c7b50', '#785a36', '#5e4427');
+            addBoxFaces(objFaces, f.x + f.w - 20, f.y + f.h - 20, 0, 12, 12, 65, '#9c7b50', '#785a36', '#5e4427');
+          } else if (n.includes('싱크대')) {
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 85, '#f8fafc', '#e2e8f0', '#cbd5e1');
+            addBoxFaces(objFaces, f.x + f.w * 0.12, f.y + 10, 85, f.w * 0.26, f.h - 20, 4, '#64748b', '#475569', '#334155');
+          } else if (n.includes('냉장고') || n.includes('옷장') || n.includes('스타일러')) {
+            const h = n.includes('김치') ? 115 : 180;
+            const cTop = n.includes('옷장') ? '#d6b384' : '#e2e8f0';
+            const cS1 = n.includes('옷장') ? '#b89668' : '#cbd5e1';
+            const cS2 = n.includes('옷장') ? '#9c7b50' : '#94a3b8';
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, h, cTop, cS1, cS2);
+          } else if (n.includes('TV')) {
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 42, '#b89668', '#9c7b50', '#785a36');
+            addBoxFaces(objFaces, f.x + f.w * 0.15, f.y + f.h * 0.4, 42, f.w * 0.7, 6, 62, '#1e293b', '#0f172a', '#020617');
+          } else if (n.includes('책상')) {
+            addBoxFaces(objFaces, f.x, f.y, 68, f.w, f.h, 6, '#e5cca8', '#cba574', '#b38b59');
+            addBoxFaces(objFaces, f.x + f.w * 0.3, f.y + 10, 74, f.w * 0.4, 6, 36, '#334155', '#1e293b', '#0f172a');
+          } else {
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 75, '#e2e8f0', '#cbd5e1', '#94a3b8');
+          }
+        });
+
+        // Draw floors first
+        floorFaces.forEach(ff => {
+          const p = ff.pts.map(pt => project3d(pt[0], pt[1], pt[2], cx, cy, scale, W, H));
+          ctx.beginPath();
+          ctx.moveTo(p[0].x, p[0].y);
+          for (let i = 1; i < p.length; i++) ctx.lineTo(p[i].x, p[i].y);
+          ctx.closePath();
+          ctx.fillStyle = ff.col;
+          ctx.fill();
+          ctx.strokeStyle = ff.stroke;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          if (ff.label) {
+            const lp = project3d(ff.lx, ff.ly, 2, cx, cy, scale, W, H);
+            ctx.fillStyle = 'rgba(30,41,59,0.65)';
+            ctx.font = '700 11px Pretendard, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(ff.label, lp.x, lp.y);
+          }
+        });
+
+        // Sort 3D object faces back-to-front (painter's algorithm)
+        const projected = objFaces.map(face => {
+          const pts2d = face.pts.map(pt => project3d(pt[0], pt[1], pt[2], cx, cy, scale, W, H));
+          const avgDepth = pts2d.reduce((a, p) => a + p.depth, 0) / pts2d.length;
+          return { pts2d, avgDepth, col: face.col, stroke: face.stroke };
+        });
+        projected.sort((a, b) => a.avgDepth - b.avgDepth);
+
+        projected.forEach(f => {
+          ctx.beginPath();
+          ctx.moveTo(f.pts2d[0].x, f.pts2d[0].y);
+          for (let i = 1; i < f.pts2d.length; i++) ctx.lineTo(f.pts2d[i].x, f.pts2d[i].y);
+          ctx.closePath();
+          ctx.fillStyle = f.col;
+          ctx.fill();
+          ctx.strokeStyle = f.stroke;
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        });
+      }
+
+      toggle3dBtn.addEventListener('click', () => {
+        is3D = !is3D;
+        svg.classList.toggle('hidden', is3D);
+        canvas3d.classList.toggle('hidden', !is3D);
+        hint3dBar.classList.toggle('hidden', !is3D);
+        toggle3dBtn.textContent = is3D ? '📐 2D 보기' : '🧊 3D 보기';
+        if (is3D) render3D();
+        else render();
+      });
+
+      let drag3d = null;
+      canvas3d.addEventListener('pointerdown', (e) => {
+        if (!is3D) return;
+        drag3d = { x: e.clientX, y: e.clientY, yaw: camYaw, pitch: camPitch };
+        canvas3d.setPointerCapture(e.pointerId);
+      });
+      canvas3d.addEventListener('pointermove', (e) => {
+        if (!drag3d || !is3D) return;
+        camYaw = drag3d.yaw + (e.clientX - drag3d.x) * 0.009;
+        camPitch = Math.max(0.25, Math.min(1.35, drag3d.pitch + (e.clientY - drag3d.y) * 0.007));
+        render3D();
+      });
+      canvas3d.addEventListener('pointerup', () => { drag3d = null; });
+      canvas3d.addEventListener('pointercancel', () => { drag3d = null; });
+
+      // Hook zoom buttons into 3D view too
+      const origRender = render;
+      render = function() {
+        origRender();
+        if (is3D) render3D();
+      };
     })();
   </script>
   <script>
