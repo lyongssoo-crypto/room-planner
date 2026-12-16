@@ -855,7 +855,7 @@
           }
         }
 
-        // Furniture
+        // Furniture (with 8-way resize handles on selected furniture in Step 3!)
         if (state.step === 3 || state.furniture.length > 0) {
           const opacity = state.step === 3 ? 1 : 0.35;
           state.furniture.forEach(f => {
@@ -868,6 +868,31 @@
                 <text x="${f.x + f.w / 2}" y="${f.y + f.h / 2 + 12}" text-anchor="middle" font-size="10" fill="#5c4328">${f.w}×${f.h}</text>
               </g>`;
           });
+          if (state.step === 3 && state.selectedFurnId) {
+            const sf = state.furniture.find(x => x.id === state.selectedFurnId);
+            if (sf) {
+              const fHandles = [
+                { dir: 'nw', x: sf.x, y: sf.y, cursor: 'nwse-resize' },
+                { dir: 'n',  x: sf.x + sf.w / 2, y: sf.y, cursor: 'ns-resize' },
+                { dir: 'ne', x: sf.x + sf.w, y: sf.y, cursor: 'nesw-resize' },
+                { dir: 'e',  x: sf.x + sf.w, y: sf.y + sf.h / 2, cursor: 'ew-resize' },
+                { dir: 'se', x: sf.x + sf.w, y: sf.y + sf.h, cursor: 'nwse-resize' },
+                { dir: 's',  x: sf.x + sf.w / 2, y: sf.y + sf.h, cursor: 'ns-resize' },
+                { dir: 'sw', x: sf.x, y: sf.y + sf.h, cursor: 'nesw-resize' },
+                { dir: 'w',  x: sf.x, y: sf.y + sf.h / 2, cursor: 'ew-resize' }
+              ];
+              const handleR = Math.max(5, 10 / Math.sqrt(state.zoom));
+              const hitR = Math.max(14, 24 / Math.sqrt(state.zoom));
+              const handleStroke = Math.max(1.4, 2.6 / Math.sqrt(state.zoom));
+              fHandles.forEach(h => {
+                html += `
+                  <g class="furn-resize-handle" data-dir="${h.dir}" style="cursor:${h.cursor}">
+                    <circle cx="${h.x}" cy="${h.y}" r="${hitR}" fill="transparent" />
+                    <circle cx="${h.x}" cy="${h.y}" r="${handleR}" fill="#2563eb" stroke="#ffffff" stroke-width="${handleStroke}" />
+                  </g>`;
+              });
+            }
+          }
         }
 
         // Snap guide lines (when dragging/resizing aligns with adjacent vertices/edges)
@@ -971,6 +996,18 @@
             return;
           }
         } else if (state.step === 3) {
+          const frh = e.target.closest('.furn-resize-handle');
+          if (frh) {
+            const f = state.furniture.find(x => x.id === state.selectedFurnId);
+            if (f) {
+              dragState = {
+                kind: 'furn-resize', dir: frh.dataset.dir, id: f.id,
+                startX: pt.x, startY: pt.y,
+                origX: f.x, origY: f.y, origW: f.w, origH: f.h
+              };
+              return;
+            }
+          }
           const g = e.target.closest('.furn-node');
           if (g) {
             const id = g.dataset.furnId;
@@ -1129,14 +1166,39 @@
             if (Math.abs(ny - other.y) <= SNAP_DIST) { ny = other.y; state.snapGuides.push({ axis: 'y', val: ny }); }
             if (Math.abs((ny + rm.h) - (other.y + other.h)) <= SNAP_DIST) { ny = other.y + other.h - rm.h; state.snapGuides.push({ axis: 'y', val: other.y + other.h }); }
           });
-          rm.x = Math.max(20, Math.min(1080 - rm.w, nx));
-          rm.y = Math.max(20, Math.min(800 - rm.h, ny));
+          rm.x = Math.max(-400, Math.min(1800 - rm.w, nx));
+          rm.y = Math.max(-400, Math.min(1500 - rm.h, ny));
           render();
+        } else if (dragState.kind === 'furn-resize') {
+          const f = state.furniture.find(x => x.id === dragState.id);
+          if (!f) return;
+          const d = dragState.dir;
+          const snapF = v => Math.round(v / 5) * 5;
+          if (d.includes('e')) {
+            f.w = Math.max(20, Math.min(600, snapF(dragState.origW + dx)));
+          }
+          if (d.includes('w')) {
+            const origRight = dragState.origX + dragState.origW;
+            const nx = Math.min(origRight - 20, Math.max(origRight - 600, snapF(dragState.origX + dx)));
+            f.x = nx;
+            f.w = origRight - nx;
+          }
+          if (d.includes('s')) {
+            f.h = Math.max(20, Math.min(600, snapF(dragState.origH + dy)));
+          }
+          if (d.includes('n')) {
+            const origBottom = dragState.origY + dragState.origH;
+            const ny = Math.min(origBottom - 20, Math.max(origBottom - 600, snapF(dragState.origY + dy)));
+            f.y = ny;
+            f.h = origBottom - ny;
+          }
+          render();
+          syncFurnInspector();
         } else if (dragState.kind === 'furn') {
           const f = state.furniture.find(x => x.id === dragState.id);
           if (!f) return;
-          f.x = Math.max(10, Math.min(1090 - f.w, snapGrid(dragState.origX + dx)));
-          f.y = Math.max(10, Math.min(810 - f.h, snapGrid(dragState.origY + dy)));
+          f.x = Math.max(-400, Math.min(1800 - f.w, snapGrid(dragState.origX + dx)));
+          f.y = Math.max(-400, Math.min(1500 - f.h, snapGrid(dragState.origY + dy)));
           render();
           syncFurnInspector();
         }
@@ -1152,7 +1214,7 @@
         if (!dragState) return;
         if (dragState.kind === 'room' || dragState.kind === 'resize') saveKey(STORAGE_KEYS.rooms, state.rooms);
         if (dragState.kind === 'opening') saveKey(STORAGE_KEYS.openings, state.openings);
-        if (dragState.kind === 'furn') saveKey(STORAGE_KEYS.furniture, state.furniture);
+        if (dragState.kind === 'furn' || dragState.kind === 'furn-resize') saveKey(STORAGE_KEYS.furniture, state.furniture);
         dragState = null;
       }
 
