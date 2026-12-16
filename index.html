@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>방 배치 시뮬레이터</title>
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="방 배치" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --surface-soft: #faf8f4;
+      --border: #e3dfd6;
+      --border-strong: #c8c1b4;
+      --text: #1f242d;
+      --text-sub: #69707d;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --accent: #0f766e;
+      --living-bg: rgba(251, 191, 36, 0.16);
+      --living-border: #d97706;
+      --hall-bg: rgba(14, 165, 233, 0.13);
+      --hall-border: #0284c7;
+      --danger: #dc2626;
+      --wood: #e7c89c;
+      --wood-stroke: #8c6239;
+      --grid-line: rgba(148, 163, 184, 0.16);
+      --grid-major: rgba(148, 163, 184, 0.32);
+      --shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+      font-size: 14px; line-height: 1.45; overflow-x: hidden;
+    }
+
+    body {
+      min-height: 100dvh;
+      padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+    }
+
+    .topbar-inner {
+      max-width: 1200px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
+    .brand-badge {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: var(--primary); color: #fff;
+      display: grid; place-items: center; font-size: 15px;
+    }
+
+    .steps { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; min-width: 0; padding-bottom: 2px; }
+    .step-btn {
+      border: 1px solid var(--border); background: var(--surface-soft); color: var(--text-sub);
+      border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s ease;
+    }
+    .step-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.24); }
+
+    .container { max-width: 1200px; margin: 14px auto 0; padding: 0 12px; }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; min-width: 0;
+    }
+    .hidden { display: none !important; }
+
+    /* Step 1 */
+    .setup-wrap { max-width: 560px; margin: 0 auto; }
+    .section-title { font-size: 17px; font-weight: 700; margin: 0 0 4px; letter-spacing: -0.02em; }
+    .section-sub { color: var(--text-sub); font-size: 13px; margin: 0 0 16px; }
+    .field-group { margin-bottom: 18px; }
+    .field-label { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 13.5px; margin-bottom: 8px; }
+    .field-hint { font-weight: 500; font-size: 12px; color: var(--primary); }
+    .pyeong-row { display: flex; align-items: center; gap: 10px; }
+    .pyeong-row input[type="range"] { flex: 1; accent-color: var(--primary); height: 6px; }
+    .input-box {
+      display: inline-flex; align-items: center; border: 1px solid var(--border-strong);
+      border-radius: 10px; background: var(--surface); padding: 0 10px; height: 40px; gap: 4px;
+    }
+    .input-box input {
+      border: none; outline: none; background: transparent; width: 54px;
+      font-size: 15px; font-weight: 700; text-align: right; color: var(--text); font-family: inherit;
+    }
+
+    .type-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (max-width: 420px) { .type-grid { grid-template-columns: repeat(2, 1fr); } }
+    .type-chip {
+      border: 1px solid var(--border); background: var(--surface-soft); border-radius: 11px;
+      padding: 10px 8px; text-align: center; font-weight: 600; font-size: 13px; cursor: pointer; color: var(--text);
+    }
+    .type-chip.selected { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+
+    .counter-list { display: flex; flex-direction: column; gap: 10px; }
+    .counter-row {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--surface-soft); border: 1px solid var(--border); border-radius: 11px; padding: 10px 12px;
+    }
+    .counter-name { font-weight: 600; }
+    .counter-ctrl { display: flex; align-items: center; gap: 10px; }
+    .circle-btn {
+      width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border-strong);
+      background: var(--surface); font-size: 17px; font-weight: 600; color: var(--text); cursor: pointer; display: grid; place-items: center;
+    }
+    .counter-val { min-width: 34px; text-align: center; font-weight: 700; font-size: 15px; }
+
+    .btn {
+      border: none; border-radius: 11px; padding: 11px 16px; font-weight: 700; font-size: 14px;
+      cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; }
+    .btn-secondary { background: var(--surface-soft); border: 1px solid var(--border-strong); color: var(--text); }
+    .btn-sm { padding: 7px 11px; font-size: 12.5px; border-radius: 9px; }
+    .btn-danger { background: #fef2f2; border: 1px solid #fecaca; color: var(--danger); }
+
+    /* Workspace */
+    .workspace { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 900px) { .workspace { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } }
+
+    .canvas-card { padding: 12px; min-width: 0; }
+    .canvas-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .pill-info {
+      display: inline-flex; align-items: center; gap: 6px; background: var(--surface-soft);
+      border: 1px solid var(--border); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 600; color: var(--text-sub);
+    }
+
+    .canvas-wrap {
+      position: relative; width: 100%; aspect-ratio: 4 / 3; min-height: 340px; max-height: 68vh;
+      border: 1px solid var(--border-strong); border-radius: 12px; background-color: #fcfbf8;
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px);
+      background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+      overflow: hidden; touch-action: none; user-select: none;
+    }
+
+    svg#plannerSvg { width: 100%; height: 100%; display: block; }
+
+    .legend-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--text-sub); }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .dot { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+
+    /* Side Inspector */
+    .side-card { display: flex; flex-direction: column; gap: 12px; }
+    .sub-box { border: 1px solid var(--border); background: var(--surface-soft); border-radius: 11px; padding: 12px; }
+    .sub-box h4 { margin: 0 0 8px; font-size: 13.5px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .dim-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .dim-field label { display: block; font-size: 11.5px; color: var(--text-sub); margin-bottom: 3px; font-weight: 600; }
+    .dim-field input, .dim-field select {
+      width: 100%; height: 36px; border: 1px solid var(--border-strong); border-radius: 8px;
+      padding: 0 9px; font-size: 13.5px; font-weight: 600; background: var(--surface); color: var(--text); font-family: inherit;
+    }
+
+    .wall-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+    .furniture-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+    .furn-btn {
+      border: 1px solid var(--border); background: var(--surface); border-radius: 10px;
+      padding: 8px 9px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 2px;
+    }
+    .furn-btn:hover, .furn-btn:active { border-color: var(--primary); background: var(--primary-soft); }
+    .furn-name { font-weight: 700; font-size: 12.5px; color: var(--text); }
+    .furn-size { font-size: 11px; color: var(--text-sub); }
+    .inline-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    .opening-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 8px; margin-top: 6px; font-size: 12px;
+    }
+    .opening-item.selected { border-color: var(--primary); background: var(--primary-soft); }
+
+    .confirm-bar {
+      background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; padding: 10px;
+      font-size: 12.5px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+
+    .toast {
+      position: fixed; bottom: calc(20px + env(safe-area-inset-bottom)); left: 50%;
+      transform: translateX(-50%); background: #1f242d; color: #fff;
+      padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      z-index: 60; opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">🏠</div>
+        <span>방 배치 시뮬레이터</span>
+      </div>
+      <nav class="steps" aria-label="단계 선택">
+        <button class="step-btn active" data-step="1">1. 집 정보</button>
+        <button class="step-btn" data-step="2">2. 방·거실·창문 배치</button>
+        <button class="step-btn" data-step="3">3. 가구 배치</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- STEP 1 -->
+    <section id="step1" class="panel setup-wrap">
+      <h2 class="section-title">우리 집 기본 설정</h2>
+      <p class="section-sub">평수와 방·화장실·발코니 개수를 넣으면 공간 블록이 자동으로 만들어져요.</p>
+
+      <div class="field-group">
+        <div class="field-label">
+          <span>전용/공급 평수</span>
+          <span class="field-hint" id="sqmHint">약 105.8㎡</span>
+        </div>
+        <div class="pyeong-row">
+          <input type="range" id="pyeongRange" min="8" max="60" value="32" />
+          <div class="input-box">
+            <input type="number" id="pyeongInput" min="6" max="80" value="32" />
+            <span>평</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <div class="field-label"><span>주거 형태</span></div>
+        <div class="type-grid" id="housingTypeGrid">
+          <button type="button" class="type-chip selected" data-type="아파트">아파트</button>
+          <button type="button" class="type-chip" data-type="빌라·다세대">빌라·다세대</button>
+          <button type="button" class="type-chip" data-type="오피스텔">오피스텔</button>
+          <button type="button" class="type-chip" data-type="원룸·투룸">원룸·투룸</button>
+          <button type="button" class="type-chip" data-type="단독주택">단독주택</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <div class="field-label"><span>공간 개수</span></div>
+        <div class="counter-list">
+          <div class="counter-row">
+            <span class="counter-name">🛏️ 방 (침실)</span>
+            <div class="counter-ctrl">
+              <button type="button" class="circle-btn" data-target="rooms" data-delta="-1">−</button>
+              <span class="counter-val" id="valRooms">3</span>
+              <button type="button" class="circle-btn" data-target="rooms" data-delta="1">+</button>
+            </div>
+          </div>
+          <div class="counter-row">
+            <span class="counter-name">🚿 화장실</span>
+            <div class="counter-ctrl">
+              <button type="button" class="circle-btn" data-target="baths" data-delta="-1">−</button>
+              <span class="counter-val" id="valBaths">2</span>
+              <button type="button" class="circle-btn" data-target="baths" data-delta="1">+</button>
+            </div>
+          </div>
+          <div class="counter-row">
+            <span class="counter-name">🌿 발코니 (베란다)</span>
+            <div class="counter-ctrl">
+              <button type="button" class="circle-btn" data-target="balconies" data-delta="-1">−</button>
+              <span class="counter-val" id="valBalconies">1</span>
+              <button type="button" class="circle-btn" data-target="balconies" data-delta="1">+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" id="generateLayoutBtn" class="btn btn-primary">
+        ✨ 공간 블록 자동 생성하고 배치하기
+      </button>
+    </section>
+
+    <!-- STEP 2 & 3 -->
+    <section id="workspaceSection" class="workspace hidden">
+      <div class="panel canvas-card">
+        <div class="canvas-toolbar">
+          <div class="pill-info" id="summaryPill">32평 아파트 · 방 3 · 화 2 · 발 1</div>
+          <div class="inline-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="autoArrangeBtn">🔄 자동 정렬</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="zoomOutBtn">−</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="zoomResetBtn">100%</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="zoomInBtn">+</button>
+          </div>
+        </div>
+
+        <div class="canvas-wrap" id="canvasWrap">
+          <svg id="plannerSvg" viewBox="0 0 1100 820" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+
+        <div class="legend-row">
+          <span class="legend-item"><span class="dot" style="background:#fff;border:1.5px solid #475569"></span>방·공간 (모서리 드래그로 크기 조절)</span>
+          <span class="legend-item"><span class="dot" style="background:var(--living-bg);border:1.5px solid var(--living-border)"></span>거실</span>
+          <span class="legend-item"><span class="dot" style="background:var(--hall-bg);border:1.5px solid var(--hall-border)"></span>복도</span>
+          <span class="legend-item" id="furnLegend"><span class="dot" style="background:var(--wood);border:1.5px solid var(--wood-stroke)"></span>가구</span>
+        </div>
+      </div>
+
+      <!-- SIDE PANEL STEP 2 -->
+      <aside id="sideStep2" class="panel side-card">
+        <div class="sub-box">
+          <h4>
+            <span>공간 추가</span>
+          </h4>
+          <div class="inline-row">
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="room">+ 방</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="living">+ 거실</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="hall">+ 복도</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="entry">+ 현관</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="bath">+ 화장실</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="balcony">+ 발코니</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="terrace">+ 테라스</button>
+          </div>
+        </div>
+
+        <div class="sub-box">
+          <h4><span>선택된 공간 수정</span></h4>
+          <div id="noRoomSelected" style="color:var(--text-sub);font-size:12.5px;">
+            도면에서 방·거실·복도를 눌러 이동하거나 파란 모서리를 끌어 크기를 조절해 보세요.
+          </div>
+          <div id="roomInspector" class="hidden">
+            <div class="dim-grid">
+              <div class="dim-field">
+                <label>공간 이름</label>
+                <input type="text" id="roomNameInput" />
+              </div>
+              <div class="dim-field">
+                <label>공간 유형</label>
+                <select id="roomKindSelect">
+                  <option value="room">방 (침실)</option>
+                  <option value="living">거실</option>
+                  <option value="hall">복도</option>
+                  <option value="entry">현관</option>
+                  <option value="bath">화장실</option>
+                  <option value="balcony">발코니</option>
+                  <option value="terrace">테라스</option>
+                </select>
+              </div>
+            </div>
+            <div class="dim-grid">
+              <div class="dim-field">
+                <label>가로 (cm)</label>
+                <input type="number" id="roomWInput" step="10" min="60" max="1000" />
+              </div>
+              <div class="dim-field">
+                <label>세로 (cm)</label>
+                <input type="number" id="roomHInput" step="10" min="60" max="1000" />
+              </div>
+            </div>
+
+            <div style="margin-top:8px;border-top:1px solid var(--border);padding-top:8px;">
+              <div style="font-size:12px;font-weight:700;">문·창문 추가 및 위치 조절</div>
+              <div class="inline-row" style="margin-top:5px;">
+                <select id="openingTypeSelect" style="flex:1;height:34px;border-radius:8px;border:1px solid var(--border-strong);padding:0 8px;font-family:inherit;">
+                  <option value="door">🚪 방문 (90cm)</option>
+                  <option value="window">🪟 창문 (160cm)</option>
+                  <option value="sliding">↔️ 미닫이창 (220cm)</option>
+                </select>
+              </div>
+              <div class="wall-btns">
+                <button type="button" class="btn btn-secondary btn-sm" data-wall="top">위쪽</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-wall="bottom">아래쪽</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-wall="left">왼쪽</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-wall="right">오른쪽</button>
+              </div>
+
+              <div id="roomOpeningsList" style="margin-top:6px;"></div>
+
+              <div id="openingPosBox" class="hidden" style="margin-top:8px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:8px;">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;margin-bottom:4px;">
+                  <span>벽 위 세밀 위치</span>
+                  <span id="openingPosLabel" style="color:var(--primary);">가운데 (50%)</span>
+                </div>
+                <input type="range" id="openingPosRange" min="0" max="100" value="50" style="width:100%;accent-color:var(--primary);" />
+                <div class="inline-row" style="margin-top:6px;justify-content:space-between;">
+                  <button type="button" class="btn btn-secondary btn-sm" id="flipDoorBtn">🔄 문 열림 반전</button>
+                  <button type="button" class="btn btn-danger btn-sm" id="delOpeningBtn">이 문·창 삭제</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="inline-row" style="margin-top:10px;justify-content:flex-end;">
+              <button type="button" class="btn btn-danger btn-sm" id="deleteRoomBtn">선택 공간 삭제</button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-primary" id="goStep3Btn">
+          3단계: 가구 배치하기 →
+        </button>
+      </aside>
+
+      <!-- SIDE PANEL STEP 3 -->
+      <aside id="sideStep3" class="panel side-card hidden">
+        <div id="selectedFurnBox" class="sub-box hidden">
+          <h4>
+            <span id="selFurnTitle">선택된 가구</span>
+            <button type="button" class="btn btn-danger btn-sm" id="delFurnBtn">삭제</button>
+          </h4>
+          <div id="selFurnGap" style="font-size:12px;color:var(--accent);font-weight:600;margin-bottom:8px;"></div>
+          <div class="dim-grid">
+            <div class="dim-field">
+              <label>가로 (cm)</label>
+              <input type="number" id="furnWInput" step="5" min="20" max="500" />
+            </div>
+            <div class="dim-field">
+              <label>세로 (cm)</label>
+              <input type="number" id="furnHInput" step="5" min="20" max="500" />
+            </div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="rotateFurnBtn" style="width:100%;">↻ 90° 회전</button>
+        </div>
+
+        <div class="sub-box">
+          <h4>표준 가구 추가</h4>
+          <div class="furniture-grid" id="standardFurnGrid"></div>
+        </div>
+
+        <div class="sub-box">
+          <h4>임의 가구 직접 입력</h4>
+          <div class="dim-field" style="margin-bottom:7px;">
+            <label>가구 이름</label>
+            <input type="text" id="customFurnName" placeholder="예: 수아 책상" />
+          </div>
+          <div class="dim-grid">
+            <div class="dim-field">
+              <label>가로 (cm)</label>
+              <input type="number" id="customFurnW" value="120" step="5" min="20" max="500" />
+            </div>
+            <div class="dim-field">
+              <label>세로 (cm)</label>
+              <input type="number" id="customFurnH" value="60" step="5" min="20" max="500" />
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="addCustomFurnBtn" style="width:100%;">+ 내 가구 추가</button>
+        </div>
+
+        <div id="resetConfirmBox" class="confirm-bar hidden">
+          <span>배치한 가구를 모두 비울까요?</span>
+          <div class="inline-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="cancelResetBtn">취소</button>
+            <button type="button" class="btn btn-danger btn-sm" id="confirmResetBtn">비우기</button>
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="askResetFurnBtn">🗑️ 가구 전체 비우기</button>
+      </aside>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEYS = {
+        config: 'rp_config_v2',
+        rooms: 'rp_rooms_v2',
+        openings: 'rp_openings_v2',
+        furniture: 'rp_furniture_v2'
+      };
+
+      const STANDARD_FURNITURE = [
+        { name: '싱글 침대', w: 100, h: 200, color: '#ead4b4' },
+        { name: '퀸 침대', w: 150, h: 200, color: '#e7c89c' },
+        { name: '2층 침대', w: 210, h: 120, color: '#d8b78e' },
+        { name: '책상', w: 120, h: 60, color: '#e5cca8' },
+        { name: '의자', w: 55, h: 55, color: '#d1d5db' },
+        { name: '책장', w: 80, h: 30, color: '#d6b384' },
+        { name: '옷장', w: 100, h: 60, color: '#cba574' },
+        { name: '3인 소파', w: 200, h: 90, color: '#cbd5e1' },
+        { name: '4인 식탁', w: 140, h: 80, color: '#e3c396' },
+        { name: 'TV·거실장', w: 160, h: 40, color: '#b89668' }
+      ];
+
+      let state = {
+        step: 1,
+        config: { pyeong: 32, type: '아파트', rooms: 3, baths: 2, balconies: 1 },
+        rooms: [],
+        openings: [],
+        furniture: [],
+        selectedRoomId: null,
+        selectedOpeningId: null,
+        selectedFurnId: null,
+        snapGuides: [],
+        zoom: 1,
+        panX: 0,
+        panY: 0
+      };
+
+      function loadSaved() {
+        try {
+          const cfg = localStorage.getItem(STORAGE_KEYS.config);
+          const rms = localStorage.getItem(STORAGE_KEYS.rooms);
+          const ops = localStorage.getItem(STORAGE_KEYS.openings);
+          const frn = localStorage.getItem(STORAGE_KEYS.furniture);
+          if (cfg) state.config = JSON.parse(cfg);
+          if (rms) state.rooms = JSON.parse(rms);
+          if (ops) state.openings = JSON.parse(ops);
+          if (frn) state.furniture = JSON.parse(frn);
+          if (state.rooms.length > 0) state.step = 2;
+        } catch (e) {}
+      }
+
+      function saveKey(key, val) {
+        try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+      }
+
+      const stepBtns = document.querySelectorAll('.step-btn');
+      const step1El = document.getElementById('step1');
+      const workspaceEl = document.getElementById('workspaceSection');
+      const sideStep2 = document.getElementById('sideStep2');
+      const sideStep3 = document.getElementById('sideStep3');
+      const svg = document.getElementById('plannerSvg');
+      const pyeongRange = document.getElementById('pyeongRange');
+      const pyeongInput = document.getElementById('pyeongInput');
+      const sqmHint = document.getElementById('sqmHint');
+      const summaryPill = document.getElementById('summaryPill');
+      const toastEl = document.getElementById('toast');
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2000);
+      }
+
+      function syncStep1UI() {
+        pyeongRange.value = state.config.pyeong;
+        pyeongInput.value = state.config.pyeong;
+        sqmHint.textContent = `약 ${(state.config.pyeong * 3.3058).toFixed(1)}㎡`;
+        document.querySelectorAll('#housingTypeGrid .type-chip').forEach(btn => {
+          btn.classList.toggle('selected', btn.dataset.type === state.config.type);
+        });
+        document.getElementById('valRooms').textContent = state.config.rooms;
+        document.getElementById('valBaths').textContent = state.config.baths;
+        document.getElementById('valBalconies').textContent = state.config.balconies;
+      }
+
+      pyeongRange.addEventListener('input', () => {
+        state.config.pyeong = Number(pyeongRange.value);
+        syncStep1UI();
+        saveKey(STORAGE_KEYS.config, state.config);
+      });
+
+      pyeongInput.addEventListener('change', () => {
+        state.config.pyeong = Math.max(6, Math.min(80, Number(pyeongInput.value) || 24));
+        syncStep1UI();
+        saveKey(STORAGE_KEYS.config, state.config);
+      });
+
+      document.querySelectorAll('#housingTypeGrid .type-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.config.type = btn.dataset.type;
+          syncStep1UI();
+          saveKey(STORAGE_KEYS.config, state.config);
+        });
+      });
+
+      document.querySelectorAll('.circle-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const t = btn.dataset.target;
+          const d = Number(btn.dataset.delta);
+          const limits = { rooms: [1, 5], baths: [1, 3], balconies: [0, 3] };
+          const [min, max] = limits[t];
+          state.config[t] = Math.max(min, Math.min(max, state.config[t] + d));
+          syncStep1UI();
+          saveKey(STORAGE_KEYS.config, state.config);
+        });
+      });
+
+      // Generate rooms INCLUDING editable Living Room & Hallway blocks!
+      function generateRoomsFromConfig() {
+        const { pyeong, type, rooms, baths, balconies } = state.config;
+        const scale = Math.sqrt(pyeong / 32);
+        const clamp10 = n => Math.max(80, Math.round((n * scale) / 10) * 10);
+
+        const generated = [];
+        const ops = [];
+        let idSeq = 1;
+
+        const startX = 110;
+        const topY = 80;
+        const smallH = clamp10(280);
+        const hallH = type === '원룸·투룸' ? 100 : 120;
+
+        // Top row: small rooms & baths
+        let curX = startX;
+        const smallRoomsCount = Math.max(0, rooms - 1);
+        for (let i = 0; i < smallRoomsCount; i++) {
+          const w = clamp10(280);
+          const id = 'r' + (idSeq++);
+          generated.push({ id, name: `작은방${i + 1}`, kind: 'room', x: curX, y: topY, w, h: smallH });
+          ops.push({ id: 'o' + id, roomId: id, wall: 'bottom', type: 'door', len: 90, pos: 0.78, flip: false });
+          ops.push({ id: 'ow' + id, roomId: id, wall: 'top', type: 'window', len: 140, pos: 0.5, flip: false });
+          curX += w;
+        }
+
+        for (let b = 0; b < baths; b++) {
+          const w = clamp10(170);
+          const h = clamp10(220);
+          const id = 'r' + (idSeq++);
+          generated.push({ id, name: `화장실${b + 1}`, kind: 'bath', x: curX, y: topY + (smallH - h), w, h });
+          ops.push({ id: 'o' + id, roomId: id, wall: 'bottom', type: 'door', len: 75, pos: 0.5, flip: false });
+          curX += w;
+        }
+
+        // Middle Hallway + Entryway (현관)
+        const hallW = Math.max(300, curX - startX);
+        const hallY = topY + smallH;
+        const hallId = 'r' + (idSeq++);
+        generated.push({ id: hallId, name: '복도', kind: 'hall', x: startX, y: hallY, w: hallW, h: hallH });
+
+        const entryW = 130;
+        const entryId = 'r' + (idSeq++);
+        generated.push({ id: entryId, name: '현관', kind: 'entry', x: startX + hallW, y: hallY, w: entryW, h: hallH });
+        ops.push({ id: 'oent' + entryId, roomId: entryId, wall: 'right', type: 'door', len: 90, pos: 0.5, flip: false });
+
+        // Bottom row: Master bedroom + Living Room (editable!) + Balcony
+        const bottomY = hallY + hallH;
+        const masterW = clamp10(360);
+        const masterH = clamp10(320);
+        const masterId = 'r' + (idSeq++);
+        generated.push({ id: masterId, name: rooms === 1 ? '원룸 공간' : '안방', kind: 'room', x: startX, y: bottomY, w: masterW, h: masterH });
+        ops.push({ id: 'om' + masterId, roomId: masterId, wall: 'top', type: 'door', len: 90, pos: 0.82, flip: false });
+        ops.push({ id: 'omw' + masterId, roomId: masterId, wall: 'bottom', type: 'window', len: 180, pos: 0.5, flip: false });
+
+        // Living Room (editable block!)
+        const livingW = Math.max(260, hallW - masterW);
+        const livingId = 'r' + (idSeq++);
+        generated.push({ id: livingId, name: '거실', kind: 'living', x: startX + masterW, y: bottomY, w: livingW, h: masterH });
+        ops.push({ id: 'olv' + livingId, roomId: livingId, wall: 'bottom', type: 'sliding', len: 220, pos: 0.5, flip: false });
+
+        // Balconies
+        let balX = startX + masterW;
+        for (let k = 0; k < balconies; k++) {
+          const w = k === 0 ? livingW : clamp10(200);
+          const h = clamp10(110);
+          const id = 'r' + (idSeq++);
+          generated.push({ id, name: `발코니${balconies > 1 ? k + 1 : ''}`, kind: 'balcony', x: balX, y: bottomY + masterH, w, h });
+          balX += w;
+        }
+
+        state.rooms = generated;
+        state.openings = ops;
+        state.selectedRoomId = generated[0]?.id || null;
+        state.selectedOpeningId = null;
+        saveKey(STORAGE_KEYS.config, state.config);
+        saveKey(STORAGE_KEYS.rooms, state.rooms);
+        saveKey(STORAGE_KEYS.openings, state.openings);
+      }
+
+      document.getElementById('generateLayoutBtn').addEventListener('click', () => {
+        generateRoomsFromConfig();
+        setStep(2);
+        showToast('방·거실·복도 블록을 생성했어요');
+      });
+
+      document.getElementById('autoArrangeBtn').addEventListener('click', () => {
+        generateRoomsFromConfig();
+        render();
+        syncRoomInspector();
+        showToast('기본 배치로 정렬했어요');
+      });
+
+      function setStep(stepNum) {
+        state.step = stepNum;
+        stepBtns.forEach(b => b.classList.toggle('active', Number(b.dataset.step) === stepNum));
+        if (stepNum === 1) {
+          step1El.classList.remove('hidden');
+          workspaceEl.classList.add('hidden');
+        } else {
+          if (state.rooms.length === 0) generateRoomsFromConfig();
+          step1El.classList.add('hidden');
+          workspaceEl.classList.remove('hidden');
+          sideStep2.classList.toggle('hidden', stepNum !== 2);
+          sideStep3.classList.toggle('hidden', stepNum !== 3);
+          document.getElementById('furnLegend').classList.toggle('hidden', stepNum !== 3);
+          summaryPill.textContent = `${state.config.pyeong}평 ${state.config.type} · 방 ${state.config.rooms} · 화 ${state.config.baths} · 발 ${state.config.balconies}`;
+          render();
+          syncRoomInspector();
+          syncFurnInspector();
+        }
+      }
+
+      stepBtns.forEach(btn => btn.addEventListener('click', () => setStep(Number(btn.dataset.step))));
+      document.getElementById('goStep3Btn').addEventListener('click', () => setStep(3));
+
+      function getRoomColors(kind) {
+        if (kind === 'living') return { fill: 'rgba(251, 191, 36, 0.16)', stroke: '#d97706', text: '#b45309' };
+        if (kind === 'hall') return { fill: 'rgba(14, 165, 233, 0.13)', stroke: '#0284c7', text: '#0369a1' };
+        if (kind === 'entry') return { fill: '#e2e8f0', stroke: '#475569', text: '#1e293b' };
+        if (kind === 'bath') return { fill: '#f1f5f9', stroke: '#475569', text: '#1e293b' };
+        if (kind === 'balcony') return { fill: '#ecfdf5', stroke: '#059669', text: '#065f46' };
+        if (kind === 'terrace') return { fill: '#fefce8', stroke: '#ca8a04', text: '#854d0e' };
+        return { fill: '#ffffff', stroke: '#475569', text: '#1e293b' };
+      }
+
+      function render() {
+        const vbW = 1100 / state.zoom;
+        const vbH = 820 / state.zoom;
+        const vbX = (1100 - vbW) / 2 + state.panX;
+        const vbY = (820 - vbH) / 2 + state.panY;
+        svg.setAttribute('viewBox', `${vbX} ${vbY} ${vbW} ${vbH}`);
+        const zoomBtn = document.getElementById('zoomResetBtn');
+        if (zoomBtn) zoomBtn.textContent = `${Math.round(state.zoom * 100)}%`;
+
+        let html = '';
+
+        // Draw rooms (Living & Hall first so rooms draw crisply over shared borders)
+        const orderedRooms = [...state.rooms].sort((a, b) => {
+          const rank = k => (k === 'hall' ? 0 : k === 'living' ? 1 : 2);
+          return rank(a.kind) - rank(b.kind);
+        });
+
+        orderedRooms.forEach(r => {
+          const isSel = state.step === 2 && r.id === state.selectedRoomId;
+          const col = getRoomColors(r.kind);
+          const stroke = isSel ? '#2563eb' : col.stroke;
+          const sw = isSel ? 3 : 2;
+          html += `
+            <g class="room-node" data-room-id="${r.id}" style="cursor:${state.step === 2 ? 'move' : 'default'}">
+              <rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${col.fill}" stroke="${stroke}" stroke-width="${sw}" />
+              <text x="${r.x + r.w / 2}" y="${r.y + r.h / 2 - 4}" text-anchor="middle" font-size="14.5" font-weight="700" fill="${col.text}">${escapeHtml(r.name)}</text>
+              <text x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 14}" text-anchor="middle" font-size="11.5" font-weight="500" fill="#64748b">${r.w} × ${r.h} cm</text>
+            </g>`;
+        });
+
+        // Openings (Doors & Windows) with exact pos (0..1) and swing flip
+        state.openings.forEach(op => {
+          const rm = state.rooms.find(r => r.id === op.roomId);
+          if (!rm) return;
+          const wallLen = (op.wall === 'top' || op.wall === 'bottom') ? rm.w : rm.h;
+          const len = Math.min(op.len, Math.max(30, wallLen - 16));
+          const pos = typeof op.pos === 'number' ? op.pos : 0.5;
+          const usable = Math.max(0, wallLen - len - 16);
+          const offset = 8 + usable * pos;
+          const isSelOp = state.step === 2 && op.id === state.selectedOpeningId;
+
+          if (op.type === 'door') {
+            const rad = len * 0.78;
+            let x1, y1, x2, y2, arcPath;
+            const inward = !op.flip;
+            if (op.wall === 'bottom') {
+              x1 = rm.x + offset; y1 = rm.y + rm.h;
+              x2 = x1 + len; y2 = y1;
+              const dy = inward ? -rad : rad;
+              const sweep = inward ? 1 : 0;
+              arcPath = `M ${x1} ${y1} L ${x1} ${y1 + dy} A ${rad} ${rad} 0 0 ${sweep} ${x1 + rad} ${y1}`;
+            } else if (op.wall === 'top') {
+              x1 = rm.x + offset; y1 = rm.y;
+              x2 = x1 + len; y2 = y1;
+              const dy = inward ? rad : -rad;
+              const sweep = inward ? 0 : 1;
+              arcPath = `M ${x1} ${y1} L ${x1} ${y1 + dy} A ${rad} ${rad} 0 0 ${sweep} ${x1 + rad} ${y1}`;
+            } else if (op.wall === 'left') {
+              x1 = rm.x; y1 = rm.y + offset;
+              x2 = x1; y2 = y1 + len;
+              const dx = inward ? rad : -rad;
+              const sweep = inward ? 1 : 0;
+              arcPath = `M ${x1} ${y1} L ${x1 + dx} ${y1} A ${rad} ${rad} 0 0 ${sweep} ${x1} ${y1 + rad}`;
+            } else {
+              x1 = rm.x + rm.w; y1 = rm.y + offset;
+              x2 = x1; y2 = y1 + len;
+              const dx = inward ? -rad : rad;
+              const sweep = inward ? 0 : 1;
+              arcPath = `M ${x1} ${y1} L ${x1 + dx} ${y1} A ${rad} ${rad} 0 0 ${sweep} ${x1} ${y1 + rad}`;
+            }
+            html += `<g class="opening-node" data-op-id="${op.id}" style="cursor:${state.step === 2 ? 'grab' : 'default'}">`;
+            html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#ffffff" stroke-width="6" />`;
+            html += `<path d="${arcPath}" fill="${isSelOp ? 'rgba(37,99,235,0.2)' : 'rgba(37,99,235,0.08)'}" stroke="${isSelOp ? '#1d4ed8' : '#2563eb'}" stroke-width="${isSelOp ? 2.4 : 1.6}" stroke-dasharray="4 3" />`;
+            html += `</g>`;
+          } else {
+            const color = isSelOp ? '#1d4ed8' : (op.type === 'sliding' ? '#0284c7' : '#38bdf8');
+            let x, y, w, h;
+            if (op.wall === 'top' || op.wall === 'bottom') {
+              x = rm.x + offset;
+              y = (op.wall === 'top' ? rm.y : rm.y + rm.h) - 4;
+              w = len; h = 8;
+            } else {
+              x = (op.wall === 'left' ? rm.x : rm.x + rm.w) - 4;
+              y = rm.y + offset;
+              w = 8; h = len;
+            }
+            html += `<rect class="opening-node" data-op-id="${op.id}" x="${x}" y="${y}" width="${w}" height="${h}" fill="#e0f2fe" stroke="${color}" stroke-width="${isSelOp ? 2.8 : 2}" rx="2" style="cursor:${state.step === 2 ? 'grab' : 'default'}" />`;
+          }
+        });
+
+        // 8-way resize handles (4 corners + 4 edges) with large invisible touch target!
+        if (state.step === 2 && state.selectedRoomId) {
+          const sr = state.rooms.find(r => r.id === state.selectedRoomId);
+          if (sr) {
+            const handles = [
+              { dir: 'nw', x: sr.x, y: sr.y, cursor: 'nwse-resize' },
+              { dir: 'n',  x: sr.x + sr.w / 2, y: sr.y, cursor: 'ns-resize' },
+              { dir: 'ne', x: sr.x + sr.w, y: sr.y, cursor: 'nesw-resize' },
+              { dir: 'e',  x: sr.x + sr.w, y: sr.y + sr.h / 2, cursor: 'ew-resize' },
+              { dir: 'se', x: sr.x + sr.w, y: sr.y + sr.h, cursor: 'nwse-resize' },
+              { dir: 's',  x: sr.x + sr.w / 2, y: sr.y + sr.h, cursor: 'ns-resize' },
+              { dir: 'sw', x: sr.x, y: sr.y + sr.h, cursor: 'nesw-resize' },
+              { dir: 'w',  x: sr.x, y: sr.y + sr.h / 2, cursor: 'ew-resize' }
+            ];
+            const handleR = Math.max(6, 12 / Math.sqrt(state.zoom));
+            const hitR = Math.max(16, 28 / Math.sqrt(state.zoom));
+            const handleStroke = Math.max(1.5, 3 / Math.sqrt(state.zoom));
+            handles.forEach(h => {
+              html += `
+                <g class="resize-handle" data-dir="${h.dir}" style="cursor:${h.cursor}">
+                  <circle cx="${h.x}" cy="${h.y}" r="${hitR}" fill="transparent" />
+                  <circle cx="${h.x}" cy="${h.y}" r="${handleR}" fill="#2563eb" stroke="#ffffff" stroke-width="${handleStroke}" />
+                </g>`;
+            });
+          }
+        }
+
+        // Furniture
+        if (state.step === 3 || state.furniture.length > 0) {
+          const opacity = state.step === 3 ? 1 : 0.35;
+          state.furniture.forEach(f => {
+            const isSel = state.step === 3 && f.id === state.selectedFurnId;
+            html += `
+              <g class="furn-node" data-furn-id="${f.id}" opacity="${opacity}" style="cursor:${state.step === 3 ? 'move' : 'default'}">
+                <rect x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="4"
+                  fill="${f.color || '#e7c89c'}" stroke="${isSel ? '#2563eb' : '#78522b'}" stroke-width="${isSel ? 2.8 : 1.6}" />
+                <text x="${f.x + f.w / 2}" y="${f.y + f.h / 2 - 2}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2b2118">${escapeHtml(f.name)}</text>
+                <text x="${f.x + f.w / 2}" y="${f.y + f.h / 2 + 12}" text-anchor="middle" font-size="10" fill="#5c4328">${f.w}×${f.h}</text>
+              </g>`;
+          });
+        }
+
+        // Snap guide lines (when dragging/resizing aligns with adjacent vertices/edges)
+        if (state.snapGuides && state.snapGuides.length > 0) {
+          state.snapGuides.forEach(g => {
+            if (g.axis === 'x') {
+              html += `<line x1="${g.val}" y1="0" x2="${g.val}" y2="820" stroke="#ec4899" stroke-width="1.5" stroke-dasharray="5 4" />`;
+            } else {
+              html += `<line x1="0" y1="${g.val}" x2="1100" y2="${g.val}" stroke="#ec4899" stroke-width="1.5" stroke-dasharray="5 4" />`;
+            }
+          });
+        }
+
+        svg.innerHTML = html;
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      // Pointer drag + Two-finger Pinch-to-Zoom + Panning
+      let dragState = null;
+      const activePointers = new Map();
+      let pinchState = null;
+
+      function clientToSvg(clientX, clientY) {
+        const pt = svg.createSVGPoint();
+        pt.x = clientX; pt.y = clientY;
+        const ctm = svg.getScreenCTM();
+        return ctm ? pt.matrixTransform(ctm.inverse()) : { x: 0, y: 0 };
+      }
+
+      function getPinchMetrics() {
+        const pts = Array.from(activePointers.values());
+        const dx = pts[1].x - pts[0].x;
+        const dy = pts[1].y - pts[0].y;
+        return {
+          dist: Math.hypot(dx, dy) || 1,
+          midX: (pts[0].x + pts[1].x) / 2,
+          midY: (pts[0].y + pts[1].y) / 2
+        };
+      }
+
+      svg.addEventListener('pointerdown', (e) => {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { svg.setPointerCapture(e.pointerId); } catch (err) {}
+
+        if (activePointers.size === 2) {
+          dragState = null;
+          const m = getPinchMetrics();
+          pinchState = {
+            startDist: m.dist,
+            startZoom: state.zoom,
+            startPanX: state.panX,
+            startPanY: state.panY,
+            startMidX: m.midX,
+            startMidY: m.midY
+          };
+          return;
+        }
+        if (activePointers.size > 2) return;
+
+        const pt = clientToSvg(e.clientX, e.clientY);
+        if (state.step === 2) {
+          const rh = e.target.closest('.resize-handle');
+          if (rh) {
+            const rm = state.rooms.find(r => r.id === state.selectedRoomId);
+            if (rm) {
+              dragState = {
+                kind: 'resize', dir: rh.dataset.dir, id: rm.id,
+                startX: pt.x, startY: pt.y,
+                origX: rm.x, origY: rm.y, origW: rm.w, origH: rm.h
+              };
+              return;
+            }
+          }
+          const opNode = e.target.closest('.opening-node');
+          if (opNode) {
+            const op = state.openings.find(o => o.id === opNode.dataset.opId);
+            if (op) {
+              state.selectedRoomId = op.roomId;
+              state.selectedOpeningId = op.id;
+              dragState = { kind: 'opening', id: op.id, startX: pt.x, startY: pt.y, origPos: op.pos ?? 0.5 };
+              render();
+              syncRoomInspector();
+              return;
+            }
+          }
+          const g = e.target.closest('.room-node');
+          if (g) {
+            const id = g.dataset.roomId;
+            state.selectedRoomId = id;
+            const rm = state.rooms.find(r => r.id === id);
+            const hasOp = state.openings.find(o => o.roomId === id);
+            if (!state.openings.some(o => o.id === state.selectedOpeningId && o.roomId === id)) {
+              state.selectedOpeningId = hasOp ? hasOp.id : null;
+            }
+            dragState = { kind: 'room', id, startX: pt.x, startY: pt.y, origX: rm.x, origY: rm.y };
+            render();
+            syncRoomInspector();
+            return;
+          }
+        } else if (state.step === 3) {
+          const g = e.target.closest('.furn-node');
+          if (g) {
+            const id = g.dataset.furnId;
+            state.selectedFurnId = id;
+            const f = state.furniture.find(x => x.id === id);
+            dragState = { kind: 'furn', id, startX: pt.x, startY: pt.y, origX: f.x, origY: f.y };
+            render();
+            syncFurnInspector();
+            return;
+          }
+        }
+
+        // Empty canvas drag -> pan!
+        dragState = { kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, origPanX: state.panX, origPanY: state.panY };
+      });
+
+      svg.addEventListener('pointermove', (e) => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        if (activePointers.size === 2 && pinchState) {
+          const m = getPinchMetrics();
+          const rect = svg.getBoundingClientRect();
+          const scale = m.dist / pinchState.startDist;
+          state.zoom = Math.max(0.55, Math.min(3.5, +(pinchState.startZoom * scale).toFixed(3)));
+          const pxPerSvg = (rect.width || 1) / (1100 / state.zoom);
+          const panDx = (m.midX - pinchState.startMidX) / pxPerSvg;
+          const panDy = (m.midY - pinchState.startMidY) / pxPerSvg;
+          state.panX = Math.max(-500, Math.min(500, pinchState.startPanX - panDx));
+          state.panY = Math.max(-400, Math.min(400, pinchState.startPanY - panDy));
+          render();
+          return;
+        }
+
+        if (!dragState) return;
+        if (dragState.kind === 'pan') {
+          const rect = svg.getBoundingClientRect();
+          const pxPerSvg = (rect.width || 1) / (1100 / state.zoom);
+          state.panX = Math.max(-500, Math.min(500, dragState.origPanX - (e.clientX - dragState.startClientX) / pxPerSvg));
+          state.panY = Math.max(-400, Math.min(400, dragState.origPanY - (e.clientY - dragState.startClientY) / pxPerSvg));
+          render();
+          return;
+        }
+
+        const pt = clientToSvg(e.clientX, e.clientY);
+        const dx = pt.x - dragState.startX;
+        const dy = pt.y - dragState.startY;
+        const snap10 = v => Math.round(v / 10) * 10;
+        const stepSize = state.zoom >= 2.3 ? 1 : (state.zoom >= 1.5 ? 5 : 10);
+        const snapGrid = v => Math.round(v / stepSize) * stepSize;
+        state.snapGuides = [];
+
+        if (dragState.kind === 'resize') {
+          const rm = state.rooms.find(r => r.id === dragState.id);
+          if (!rm) return;
+          const SNAP_DIST = Math.max(8, 18 / state.zoom);
+          const d = dragState.dir;
+
+          // East edge (right)
+          if (d.includes('e')) {
+            let nw = Math.max(60, Math.min(1000, snap10(dragState.origW + dx)));
+            const rightEdge = rm.x + nw;
+            for (const other of state.rooms) {
+              if (other.id === rm.id) continue;
+              for (const targetX of [other.x, other.x + other.w]) {
+                if (Math.abs(rightEdge - targetX) <= SNAP_DIST) {
+                  nw = Math.max(60, targetX - rm.x);
+                  state.snapGuides.push({ axis: 'x', val: targetX });
+                  break;
+                }
+              }
+            }
+            rm.w = nw;
+          }
+
+          // West edge (left)
+          if (d.includes('w')) {
+            const origRight = dragState.origX + dragState.origW;
+            let nx = Math.max(20, Math.min(origRight - 60, snap10(dragState.origX + dx)));
+            for (const other of state.rooms) {
+              if (other.id === rm.id) continue;
+              for (const targetX of [other.x, other.x + other.w]) {
+                if (Math.abs(nx - targetX) <= SNAP_DIST && origRight - targetX >= 60) {
+                  nx = targetX;
+                  state.snapGuides.push({ axis: 'x', val: targetX });
+                  break;
+                }
+              }
+            }
+            rm.x = nx;
+            rm.w = origRight - nx;
+          }
+
+          // South edge (bottom)
+          if (d.includes('s')) {
+            let nh = Math.max(60, Math.min(1000, snap10(dragState.origH + dy)));
+            const bottomEdge = rm.y + nh;
+            for (const other of state.rooms) {
+              if (other.id === rm.id) continue;
+              for (const targetY of [other.y, other.y + other.h]) {
+                if (Math.abs(bottomEdge - targetY) <= SNAP_DIST) {
+                  nh = Math.max(60, targetY - rm.y);
+                  state.snapGuides.push({ axis: 'y', val: targetY });
+                  break;
+                }
+              }
+            }
+            rm.h = nh;
+          }
+
+          // North edge (top)
+          if (d.includes('n')) {
+            const origBottom = dragState.origY + dragState.origH;
+            let ny = Math.max(20, Math.min(origBottom - 60, snap10(dragState.origY + dy)));
+            for (const other of state.rooms) {
+              if (other.id === rm.id) continue;
+              for (const targetY of [other.y, other.y + other.h]) {
+                if (Math.abs(ny - targetY) <= SNAP_DIST && origBottom - targetY >= 60) {
+                  ny = targetY;
+                  state.snapGuides.push({ axis: 'y', val: targetY });
+                  break;
+                }
+              }
+            }
+            rm.y = ny;
+            rm.h = origBottom - ny;
+          }
+
+          render();
+          syncRoomInspector();
+        } else if (dragState.kind === 'opening') {
+          const op = state.openings.find(o => o.id === dragState.id);
+          const rm = op && state.rooms.find(r => r.id === op.roomId);
+          if (!op || !rm) return;
+          const wallLen = (op.wall === 'top' || op.wall === 'bottom') ? rm.w : rm.h;
+          const usable = Math.max(40, wallLen - op.len - 16);
+          const delta = (op.wall === 'top' || op.wall === 'bottom') ? dx : dy;
+          op.pos = Math.max(0, Math.min(1, +(dragState.origPos + delta / usable).toFixed(2)));
+          render();
+          syncOpeningPosBox();
+        } else if (dragState.kind === 'room') {
+          const rm = state.rooms.find(r => r.id === dragState.id);
+          if (!rm) return;
+          let nx = snap10(dragState.origX + dx);
+          let ny = snap10(dragState.origY + dy);
+          const SNAP_DIST = Math.max(8, 18 / state.zoom);
+          state.rooms.forEach(other => {
+            if (other.id === rm.id) return;
+            if (Math.abs(nx - (other.x + other.w)) <= SNAP_DIST) { nx = other.x + other.w; state.snapGuides.push({ axis: 'x', val: nx }); }
+            if (Math.abs((nx + rm.w) - other.x) <= SNAP_DIST) { nx = other.x - rm.w; state.snapGuides.push({ axis: 'x', val: other.x }); }
+            if (Math.abs(nx - other.x) <= SNAP_DIST) { nx = other.x; state.snapGuides.push({ axis: 'x', val: nx }); }
+            if (Math.abs((nx + rm.w) - (other.x + other.w)) <= SNAP_DIST) { nx = other.x + other.w - rm.w; state.snapGuides.push({ axis: 'x', val: other.x + other.w }); }
+            if (Math.abs(ny - (other.y + other.h)) <= SNAP_DIST) { ny = other.y + other.h; state.snapGuides.push({ axis: 'y', val: ny }); }
+            if (Math.abs((ny + rm.h) - other.y) <= SNAP_DIST) { ny = other.y - rm.h; state.snapGuides.push({ axis: 'y', val: other.y }); }
+            if (Math.abs(ny - other.y) <= SNAP_DIST) { ny = other.y; state.snapGuides.push({ axis: 'y', val: ny }); }
+            if (Math.abs((ny + rm.h) - (other.y + other.h)) <= SNAP_DIST) { ny = other.y + other.h - rm.h; state.snapGuides.push({ axis: 'y', val: other.y + other.h }); }
+          });
+          rm.x = Math.max(20, Math.min(1080 - rm.w, nx));
+          rm.y = Math.max(20, Math.min(800 - rm.h, ny));
+          render();
+        } else if (dragState.kind === 'furn') {
+          const f = state.furniture.find(x => x.id === dragState.id);
+          if (!f) return;
+          f.x = Math.max(10, Math.min(1090 - f.w, snapGrid(dragState.origX + dx)));
+          f.y = Math.max(10, Math.min(810 - f.h, snapGrid(dragState.origY + dy)));
+          render();
+          syncFurnInspector();
+        }
+      });
+
+      function endPointer(e) {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) pinchState = null;
+        if (state.snapGuides.length > 0) {
+          state.snapGuides = [];
+          render();
+        }
+        if (!dragState) return;
+        if (dragState.kind === 'room' || dragState.kind === 'resize') saveKey(STORAGE_KEYS.rooms, state.rooms);
+        if (dragState.kind === 'opening') saveKey(STORAGE_KEYS.openings, state.openings);
+        if (dragState.kind === 'furn') saveKey(STORAGE_KEYS.furniture, state.furniture);
+        dragState = null;
+      }
+
+      svg.addEventListener('pointerup', endPointer);
+      svg.addEventListener('pointercancel', endPointer);
+
+      // Mouse wheel zoom support for desktop
+      svg.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        state.zoom = Math.max(0.55, Math.min(3.5, +(state.zoom * factor).toFixed(2)));
+        render();
+      }, { passive: false });
+
+      document.getElementById('zoomInBtn').addEventListener('click', () => {
+        state.zoom = Math.min(3.5, +(state.zoom + 0.25).toFixed(2));
+        render();
+      });
+      document.getElementById('zoomOutBtn').addEventListener('click', () => {
+        state.zoom = Math.max(0.55, +(state.zoom - 0.25).toFixed(2));
+        render();
+      });
+      document.getElementById('zoomResetBtn').addEventListener('click', () => {
+        state.zoom = 1;
+        state.panX = 0;
+        state.panY = 0;
+        render();
+      });
+
+      // Step 2 Inspector
+      function syncOpeningPosBox() {
+        const box = document.getElementById('openingPosBox');
+        const op = state.openings.find(o => o.id === state.selectedOpeningId && o.roomId === state.selectedRoomId);
+        box.classList.toggle('hidden', !op);
+        if (!op) return;
+        const pct = Math.round((op.pos ?? 0.5) * 100);
+        document.getElementById('openingPosRange').value = pct;
+        document.getElementById('openingPosLabel').textContent = `${pct}% 위치`;
+        document.getElementById('flipDoorBtn').classList.toggle('hidden', op.type !== 'door');
+      }
+
+      function syncRoomInspector() {
+        const rm = state.rooms.find(r => r.id === state.selectedRoomId);
+        document.getElementById('noRoomSelected').classList.toggle('hidden', !!rm);
+        document.getElementById('roomInspector').classList.toggle('hidden', !rm);
+        if (!rm) return;
+        document.getElementById('roomNameInput').value = rm.name;
+        document.getElementById('roomKindSelect').value = rm.kind || 'room';
+        document.getElementById('roomWInput').value = rm.w;
+        document.getElementById('roomHInput').value = rm.h;
+
+        // List openings for this room
+        const listEl = document.getElementById('roomOpeningsList');
+        const ops = state.openings.filter(o => o.roomId === rm.id);
+        const wallKo = { top: '위쪽', bottom: '아래쪽', left: '왼쪽', right: '오른쪽' };
+        const typeKo = { door: '🚪 방문', window: '🪟 창문', sliding: '↔️ 미닫이' };
+        listEl.innerHTML = ops.map(o => `
+          <div class="opening-item ${o.id === state.selectedOpeningId ? 'selected' : ''}" data-select-op="${o.id}" style="cursor:pointer;">
+            <span>${typeKo[o.type] || o.type} · ${wallKo[o.wall]} (${Math.round((o.pos ?? 0.5) * 100)}%)</span>
+            <span style="color:var(--primary);font-weight:700;">조절</span>
+          </div>
+        `).join('');
+
+        listEl.querySelectorAll('[data-select-op]').forEach(el => {
+          el.addEventListener('click', () => {
+            state.selectedOpeningId = el.dataset.selectOp;
+            render();
+            syncRoomInspector();
+          });
+        });
+
+        syncOpeningPosBox();
+      }
+
+      document.getElementById('roomNameInput').addEventListener('input', (e) => {
+        const rm = state.rooms.find(r => r.id === state.selectedRoomId);
+        if (!rm) return;
+        rm.name = e.target.value;
+        saveKey(STORAGE_KEYS.rooms, state.rooms);
+        render();
+      });
+
+      document.getElementById('roomKindSelect').addEventListener('change', (e) => {
+        const rm = state.rooms.find(r => r.id === state.selectedRoomId);
+        if (!rm) return;
+        rm.kind = e.target.value;
+        saveKey(STORAGE_KEYS.rooms, state.rooms);
+        render();
+      });
+
+      ['roomWInput', 'roomHInput'].forEach(id => {
+        document.getElementById(id).addEventListener('change', (e) => {
+          const rm = state.rooms.find(r => r.id === state.selectedRoomId);
+          if (!rm) return;
+          const val = Math.max(60, Math.min(1000, Number(e.target.value) || 200));
+          if (id === 'roomWInput') rm.w = val; else rm.h = val;
+          saveKey(STORAGE_KEYS.rooms, state.rooms);
+          render();
+        });
+      });
+
+      document.querySelectorAll('.wall-btns button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const rm = state.rooms.find(r => r.id === state.selectedRoomId);
+          if (!rm) return;
+          const wall = btn.dataset.wall;
+          const type = document.getElementById('openingTypeSelect').value;
+          const len = type === 'door' ? 90 : type === 'sliding' ? 220 : 160;
+          const newOp = { id: 'op_' + Date.now(), roomId: rm.id, wall, type, len, pos: 0.5, flip: false };
+          state.openings.push(newOp);
+          state.selectedOpeningId = newOp.id;
+          saveKey(STORAGE_KEYS.openings, state.openings);
+          render();
+          syncRoomInspector();
+          showToast('문·창문을 추가했어요 (슬라이더/드래그로 위치 조절)');
+        });
+      });
+
+      document.getElementById('openingPosRange').addEventListener('input', (e) => {
+        const op = state.openings.find(o => o.id === state.selectedOpeningId);
+        if (!op) return;
+        op.pos = Number(e.target.value) / 100;
+        saveKey(STORAGE_KEYS.openings, state.openings);
+        render();
+        syncOpeningPosBox();
+      });
+
+      document.getElementById('flipDoorBtn').addEventListener('click', () => {
+        const op = state.openings.find(o => o.id === state.selectedOpeningId);
+        if (!op) return;
+        op.flip = !op.flip;
+        saveKey(STORAGE_KEYS.openings, state.openings);
+        render();
+      });
+
+      document.getElementById('delOpeningBtn').addEventListener('click', () => {
+        state.openings = state.openings.filter(o => o.id !== state.selectedOpeningId);
+        state.selectedOpeningId = null;
+        saveKey(STORAGE_KEYS.openings, state.openings);
+        render();
+        syncRoomInspector();
+      });
+
+      document.querySelectorAll('[data-add-kind]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const kind = btn.dataset.addKind;
+          const defaults = {
+            room: { name: '새 방', w: 280, h: 260 },
+            living: { name: '거실', w: 400, h: 320 },
+            hall: { name: '복도', w: 360, h: 110 },
+            entry: { name: '현관', w: 130, h: 120 },
+            bath: { name: '화장실', w: 170, h: 210 },
+            balcony: { name: '발코니', w: 260, h: 110 },
+            terrace: { name: '테라스', w: 300, h: 160 }
+          };
+          const d = defaults[kind] || defaults.room;
+          const newRm = { id: 'r_' + Date.now(), name: d.name, kind, x: 180, y: 180, w: d.w, h: d.h };
+          state.rooms.push(newRm);
+          state.selectedRoomId = newRm.id;
+          state.selectedOpeningId = null;
+          saveKey(STORAGE_KEYS.rooms, state.rooms);
+          render();
+          syncRoomInspector();
+        });
+      });
+
+      document.getElementById('deleteRoomBtn').addEventListener('click', () => {
+        if (state.rooms.length <= 1) { showToast('최소 1개 공간은 남겨 주세요'); return; }
+        state.rooms = state.rooms.filter(r => r.id !== state.selectedRoomId);
+        state.openings = state.openings.filter(o => o.roomId !== state.selectedRoomId);
+        state.selectedRoomId = state.rooms[0]?.id || null;
+        state.selectedOpeningId = null;
+        saveKey(STORAGE_KEYS.rooms, state.rooms);
+        saveKey(STORAGE_KEYS.openings, state.openings);
+        render();
+        syncRoomInspector();
+      });
+
+      // Step 3 Furniture
+      const stdGrid = document.getElementById('standardFurnGrid');
+      STANDARD_FURNITURE.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'furn-btn';
+        btn.innerHTML = `<span class="furn-name">${item.name}</span><span class="furn-size">${item.w} × ${item.h} cm</span>`;
+        btn.addEventListener('click', () => addFurniture(item.name, item.w, item.h, item.color));
+        stdGrid.appendChild(btn);
+      });
+
+      function addFurniture(name, w, h, color) {
+        const target = state.rooms[0] || { x: 250, y: 200, w: 300, h: 300 };
+        const f = {
+          id: 'f_' + Date.now() + '_' + Math.floor(Math.random() * 100),
+          name, w, h, color: color || '#e7c89c',
+          x: Math.round((target.x + target.w / 2 - w / 2) / 10) * 10,
+          y: Math.round((target.y + target.h / 2 - h / 2) / 10) * 10
+        };
+        state.furniture.push(f);
+        state.selectedFurnId = f.id;
+        saveKey(STORAGE_KEYS.furniture, state.furniture);
+        render();
+        syncFurnInspector();
+        showToast(`${name} 추가됨`);
+      }
+
+      document.getElementById('addCustomFurnBtn').addEventListener('click', () => {
+        const name = document.getElementById('customFurnName').value.trim() || '내 가구';
+        const w = Math.max(20, Math.min(500, Number(document.getElementById('customFurnW').value) || 120));
+        const h = Math.max(20, Math.min(500, Number(document.getElementById('customFurnH').value) || 60));
+        addFurniture(name, w, h, '#d8c3a5');
+        document.getElementById('customFurnName').value = '';
+      });
+
+      function syncFurnInspector() {
+        const box = document.getElementById('selectedFurnBox');
+        const f = state.furniture.find(x => x.id === state.selectedFurnId);
+        box.classList.toggle('hidden', !f);
+        if (!f) return;
+        document.getElementById('selFurnTitle').textContent = f.name;
+        document.getElementById('furnWInput').value = f.w;
+        document.getElementById('furnHInput').value = f.h;
+
+        const host = state.rooms.find(r =>
+          f.x + f.w / 2 >= r.x && f.x + f.w / 2 <= r.x + r.w &&
+          f.y + f.h / 2 >= r.y && f.y + f.h / 2 <= r.y + r.h
+        );
+        const gapEl = document.getElementById('selFurnGap');
+        if (host) {
+          const left = Math.round(f.x - host.x);
+          const right = Math.round((host.x + host.w) - (f.x + f.w));
+          const top = Math.round(f.y - host.y);
+          const bottom = Math.round((host.y + host.h) - (f.y + f.h));
+          gapEl.textContent = `${host.name} 벽 간격 · 좌 ${left} / 우 ${right} / 위 ${top} / 아래 ${bottom} cm`;
+        } else {
+          gapEl.textContent = `위치: (${f.x}, ${f.y}) · 크기 ${f.w}×${f.h}cm`;
+        }
+      }
+
+      ['furnWInput', 'furnHInput'].forEach(id => {
+        document.getElementById(id).addEventListener('change', (e) => {
+          const f = state.furniture.find(x => x.id === state.selectedFurnId);
+          if (!f) return;
+          const val = Math.max(20, Math.min(500, Number(e.target.value) || 60));
+          if (id === 'furnWInput') f.w = val; else f.h = val;
+          saveKey(STORAGE_KEYS.furniture, state.furniture);
+          render();
+          syncFurnInspector();
+        });
+      });
+
+      document.getElementById('rotateFurnBtn').addEventListener('click', () => {
+        const f = state.furniture.find(x => x.id === state.selectedFurnId);
+        if (!f) return;
+        [f.w, f.h] = [f.h, f.w];
+        saveKey(STORAGE_KEYS.furniture, state.furniture);
+        render();
+        syncFurnInspector();
+      });
+
+      document.getElementById('delFurnBtn').addEventListener('click', () => {
+        state.furniture = state.furniture.filter(x => x.id !== state.selectedFurnId);
+        state.selectedFurnId = null;
+        saveKey(STORAGE_KEYS.furniture, state.furniture);
+        render();
+        syncFurnInspector();
+      });
+
+      const resetBox = document.getElementById('resetConfirmBox');
+      document.getElementById('askResetFurnBtn').addEventListener('click', () => resetBox.classList.remove('hidden'));
+      document.getElementById('cancelResetBtn').addEventListener('click', () => resetBox.classList.add('hidden'));
+      document.getElementById('confirmResetBtn').addEventListener('click', () => {
+        state.furniture = [];
+        state.selectedFurnId = null;
+        saveKey(STORAGE_KEYS.furniture, state.furniture);
+        resetBox.classList.add('hidden');
+        render();
+        syncFurnInspector();
+        showToast('가구를 모두 비웠어요');
+      });
+
+      loadSaved();
+      syncStep1UI();
+      setStep(state.step);
+    })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
