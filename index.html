@@ -2278,7 +2278,7 @@
           return;
         }
         if (!drag3d) return;
-        camYaw = drag3d.yaw + (e.clientX - drag3d.x) * 0.009;
+        camYaw = drag3d.yaw - (e.clientX - drag3d.x) * 0.009;
         camPitch = Math.max(0.25, Math.min(1.35, drag3d.pitch + (e.clientY - drag3d.y) * 0.007));
         render3D();
       });
