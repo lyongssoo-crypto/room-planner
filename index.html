@@ -293,7 +293,7 @@
         <div class="canvas-toolbar">
           <div class="pill-info" id="summaryPill">32평 아파트 · 방 3 · 화 2 · 발 1</div>
           <div class="inline-row">
-            <button type="button" class="btn btn-primary btn-sm" id="toggle3dBtn">🧊 3D 보기</button>
+            <button type="button" class="btn btn-primary btn-sm" id="toggle3dBtn" style="width:auto;">🧊 3D 보기</button>
             <button type="button" class="btn btn-secondary btn-sm" id="autoArrangeBtn">🔄 자동 정렬</button>
             <button type="button" class="btn btn-secondary btn-sm" id="zoomOutBtn">−</button>
             <button type="button" class="btn btn-secondary btn-sm" id="zoomResetBtn">100%</button>
@@ -307,6 +307,17 @@
         </div>
         <div id="hint3dBar" class="hidden" style="font-size:11.5px;color:var(--primary);font-weight:700;text-align:center;margin-top:6px;">
           🧊 3D 입체 뷰 · 한 손가락으로 끌어서 360° 회전 · + / − 확대
+        </div>
+        <div class="inline-row" style="margin-top:8px;justify-content:flex-end;">
+          <button type="button" class="btn btn-secondary btn-sm" id="shareLinkBtn">🔗 공유 링크</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="saveImgBtn">📸 이미지 저장</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="exportJsonBtn">💾 내보내기</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="importJsonBtn">📂 불러오기</button>
+          <input type="file" id="importJsonFile" accept=".json,application/json" class="hidden" />
+        </div>
+        <div id="shareUrlBox" class="hidden" style="margin-top:8px;padding:8px 10px;background:#f8fafc;border:1px solid var(--border-strong);border-radius:10px;">
+          <div style="font-size:11.5px;font-weight:700;color:var(--text-sub);margin-bottom:4px;">아래 링크를 길게 눌러 복사해서 카톡·문자로 보내세요</div>
+          <textarea id="shareUrlText" readonly rows="2" style="width:100%;font-size:11.5px;padding:6px;border:1px solid var(--border);border-radius:6px;user-select:text;-webkit-user-select:text;background:#fff;"></textarea>
         </div>
 
         <div class="legend-row">
@@ -2248,6 +2259,164 @@
       });
       canvas3d.addEventListener('pointerup', () => { drag3d = null; });
       canvas3d.addEventListener('pointercancel', () => { drag3d = null; });
+
+      // ===== SHARE LINK / IMAGE / JSON BACKUP =====
+      function encodePlanHash() {
+        const payload = {
+          c: state.config,
+          r: state.rooms,
+          o: state.openings,
+          f: state.furniture,
+          h: state.household
+        };
+        const json = JSON.stringify(payload);
+        const bytes = new TextEncoder().encode(json);
+        let bin = '';
+        bytes.forEach(b => { bin += String.fromCharCode(b); });
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      function tryLoadFromHash() {
+        try {
+          const hash = window.location.hash || '';
+          if (!hash.startsWith('#plan=')) return false;
+          let b64 = hash.slice(6).replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const payload = JSON.parse(new TextDecoder().decode(bytes));
+          if (payload && Array.isArray(payload.r) && payload.r.length > 0) {
+            if (payload.c) state.config = payload.c;
+            state.rooms = payload.r;
+            state.openings = Array.isArray(payload.o) ? payload.o : [];
+            state.furniture = Array.isArray(payload.f) ? payload.f : [];
+            if (payload.h) state.household = payload.h;
+            saveKey(STORAGE_KEYS.config, state.config);
+            saveKey(STORAGE_KEYS.rooms, state.rooms);
+            saveKey(STORAGE_KEYS.openings, state.openings);
+            saveKey(STORAGE_KEYS.furniture, state.furniture);
+            saveKey(STORAGE_KEYS.household, state.household);
+            state.step = state.furniture.length > 0 ? 3 : 2;
+            showToast('공유된 도면을 불러왔어요!');
+            return true;
+          }
+        } catch (e) {}
+        return false;
+      }
+
+      document.getElementById('shareLinkBtn').addEventListener('click', async () => {
+        const encoded = encodePlanHash();
+        const base = window.location.href.startsWith('http')
+          ? window.location.href.split('#')[0]
+          : 'https://lyongssoo-crypto.github.io/room-planner/';
+        const shareUrl = `${base}#plan=${encoded}`;
+        const box = document.getElementById('shareUrlBox');
+        const txt = document.getElementById('shareUrlText');
+        if (box && txt) {
+          txt.value = shareUrl;
+          box.classList.remove('hidden');
+          txt.focus();
+          txt.select();
+        }
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: '뒤집어엎기 · 우리 집 도면', text: '내가 만든 집 도면·가구 배치예요!', url: shareUrl });
+            showToast('공유 창을 열었어요');
+            return;
+          } catch (e) {}
+        }
+        showToast('공유 링크를 만들었어요! 길게 눌러 복사하세요');
+      });
+
+      document.getElementById('saveImgBtn').addEventListener('click', () => {
+        if (is3D) {
+          const a = document.createElement('a');
+          a.download = `뒤집어엎기_3D_${state.config.pyeong}평.png`;
+          a.href = canvas3d.toDataURL('image/png');
+          a.click();
+          showToast('3D 이미지를 저장했어요');
+          return;
+        }
+        const xml = new XMLSerializer().serializeToString(svg);
+        const svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(svgBlob);
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = 1650;
+          c.height = 1230;
+          const cx = c.getContext('2d');
+          cx.fillStyle = '#ffffff';
+          cx.fillRect(0, 0, c.width, c.height);
+          cx.drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          const a = document.createElement('a');
+          a.download = `뒤집어엎기_2D_${state.config.pyeong}평.png`;
+          a.href = c.toDataURL('image/png');
+          a.click();
+          showToast('2D 도면 이미지를 저장했어요');
+        };
+        img.src = url;
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const data = {
+          version: 2,
+          exportedAt: new Date().toISOString(),
+          config: state.config,
+          rooms: state.rooms,
+          openings: state.openings,
+          furniture: state.furniture,
+          household: state.household
+        };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.download = `뒤집어엎기_${state.config.pyeong}평.json`;
+        a.href = URL.createObjectURL(blob);
+        a.click();
+        showToast('도면 파일을 저장했어요');
+      });
+
+      document.getElementById('importJsonBtn').addEventListener('click', () => {
+        document.getElementById('importJsonFile').click();
+      });
+
+      document.getElementById('importJsonFile').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const p = JSON.parse(reader.result);
+            if (!p || !Array.isArray(p.rooms)) throw new Error('invalid');
+            if (p.config) state.config = p.config;
+            state.rooms = p.rooms;
+            state.openings = Array.isArray(p.openings) ? p.openings : [];
+            state.furniture = Array.isArray(p.furniture) ? p.furniture : [];
+            if (p.household) state.household = p.household;
+            saveKey(STORAGE_KEYS.config, state.config);
+            saveKey(STORAGE_KEYS.rooms, state.rooms);
+            saveKey(STORAGE_KEYS.openings, state.openings);
+            saveKey(STORAGE_KEYS.furniture, state.furniture);
+            saveKey(STORAGE_KEYS.household, state.household);
+            syncStep1UI();
+            syncHouseholdUI();
+            setStep(state.furniture.length > 0 ? 3 : 2);
+            showToast('저장한 도면을 불러왔어요!');
+          } catch (err) {
+            showToast('올바른 도면 파일(.json)이 아니에요');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      if (tryLoadFromHash()) {
+        syncStep1UI();
+        syncHouseholdUI();
+        setStep(state.step);
+      }
 
       // Hook zoom buttons into 3D view too
       const origRender = render;
