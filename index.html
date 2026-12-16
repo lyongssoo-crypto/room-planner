@@ -1163,12 +1163,12 @@
           const m = getPinchMetrics();
           const rect = svg.getBoundingClientRect();
           const scale = m.dist / pinchState.startDist;
-          state.zoom = Math.max(0.55, Math.min(3.5, +(pinchState.startZoom * scale).toFixed(3)));
+          state.zoom = Math.max(0.4, Math.min(3.5, +(pinchState.startZoom * scale).toFixed(3)));
           const pxPerSvg = (rect.width || 1) / (1100 / state.zoom);
           const panDx = (m.midX - pinchState.startMidX) / pxPerSvg;
           const panDy = (m.midY - pinchState.startMidY) / pxPerSvg;
-          state.panX = Math.max(-500, Math.min(500, pinchState.startPanX - panDx));
-          state.panY = Math.max(-400, Math.min(400, pinchState.startPanY - panDy));
+          state.panX = Math.max(-1500, Math.min(1500, pinchState.startPanX - panDx));
+          state.panY = Math.max(-1200, Math.min(1200, pinchState.startPanY - panDy));
           render();
           return;
         }
@@ -1177,8 +1177,8 @@
         if (dragState.kind === 'pan') {
           const rect = svg.getBoundingClientRect();
           const pxPerSvg = (rect.width || 1) / (1100 / state.zoom);
-          state.panX = Math.max(-500, Math.min(500, dragState.origPanX - (e.clientX - dragState.startClientX) / pxPerSvg));
-          state.panY = Math.max(-400, Math.min(400, dragState.origPanY - (e.clientY - dragState.startClientY) / pxPerSvg));
+          state.panX = Math.max(-1500, Math.min(1500, dragState.origPanX - (e.clientX - dragState.startClientX) / pxPerSvg));
+          state.panY = Math.max(-1200, Math.min(1200, dragState.origPanY - (e.clientY - dragState.startClientY) / pxPerSvg));
           render();
           return;
         }
@@ -1217,7 +1217,7 @@
           // West edge (left)
           if (d.includes('w')) {
             const origRight = dragState.origX + dragState.origW;
-            let nx = Math.max(20, Math.min(origRight - 60, snap10(dragState.origX + dx)));
+            let nx = Math.max(-1000, Math.min(origRight - 60, snap10(dragState.origX + dx)));
             for (const other of state.rooms) {
               if (other.id === rm.id) continue;
               for (const targetX of [other.x, other.x + other.w]) {
@@ -1252,7 +1252,7 @@
           // North edge (top)
           if (d.includes('n')) {
             const origBottom = dragState.origY + dragState.origH;
-            let ny = Math.max(20, Math.min(origBottom - 60, snap10(dragState.origY + dy)));
+            let ny = Math.max(-1000, Math.min(origBottom - 60, snap10(dragState.origY + dy)));
             for (const other of state.rooms) {
               if (other.id === rm.id) continue;
               for (const targetY of [other.y, other.y + other.h]) {
@@ -1296,8 +1296,8 @@
             if (Math.abs(ny - other.y) <= SNAP_DIST) { ny = other.y; state.snapGuides.push({ axis: 'y', val: ny }); }
             if (Math.abs((ny + rm.h) - (other.y + other.h)) <= SNAP_DIST) { ny = other.y + other.h - rm.h; state.snapGuides.push({ axis: 'y', val: other.y + other.h }); }
           });
-          rm.x = Math.max(-400, Math.min(1800 - rm.w, nx));
-          rm.y = Math.max(-400, Math.min(1500 - rm.h, ny));
+          rm.x = Math.max(-1000, Math.min(2500 - rm.w, nx));
+          rm.y = Math.max(-1000, Math.min(2200 - rm.h, ny));
           render();
         } else if (dragState.kind === 'furn-resize') {
           const f = state.furniture.find(x => x.id === dragState.id);
@@ -1327,8 +1327,8 @@
         } else if (dragState.kind === 'furn') {
           const f = state.furniture.find(x => x.id === dragState.id);
           if (!f) return;
-          f.x = Math.max(-400, Math.min(1800 - f.w, snapGrid(dragState.origX + dx)));
-          f.y = Math.max(-400, Math.min(1500 - f.h, snapGrid(dragState.origY + dy)));
+          f.x = Math.max(-1000, Math.min(2500 - f.w, snapGrid(dragState.origX + dx)));
+          f.y = Math.max(-1000, Math.min(2200 - f.h, snapGrid(dragState.origY + dy)));
           render();
           syncFurnInspector();
         }
@@ -1364,7 +1364,7 @@
         render();
       });
       document.getElementById('zoomOutBtn').addEventListener('click', () => {
-        state.zoom = Math.max(0.55, +(state.zoom - 0.25).toFixed(2));
+        state.zoom = Math.max(0.4, +(state.zoom - 0.25).toFixed(2));
         render();
       });
       document.getElementById('zoomResetBtn').addEventListener('click', () => {
