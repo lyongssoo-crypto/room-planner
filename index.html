@@ -306,7 +306,7 @@
           <canvas id="planner3dCanvas" class="hidden" style="width:100%;height:100%;display:block;touch-action:none;"></canvas>
         </div>
         <div id="hint3dBar" class="hidden" style="font-size:11.5px;color:var(--primary);font-weight:700;text-align:center;margin-top:6px;">
-          🧊 3D 입체 뷰 · 한 손가락으로 끌어서 360° 회전 · + / − 확대
+          🧊 3D 입체 뷰 · 한 손가락 360° 회전 · 두 손가락 / + − 확대·축소
         </div>
         <div class="inline-row" style="margin-top:8px;justify-content:flex-end;">
           <button type="button" class="btn btn-secondary btn-sm" id="shareLinkBtn">🔗 공유 링크</button>
@@ -1420,17 +1420,17 @@
 
       document.getElementById('zoomInBtn').addEventListener('click', () => {
         state.zoom = Math.min(3.5, +(state.zoom + 0.25).toFixed(2));
-        render();
+        if (is3D) render3D(); else render();
       });
       document.getElementById('zoomOutBtn').addEventListener('click', () => {
         state.zoom = Math.max(0.4, +(state.zoom - 0.25).toFixed(2));
-        render();
+        if (is3D) render3D(); else render();
       });
       document.getElementById('zoomResetBtn').addEventListener('click', () => {
         state.zoom = 1;
         state.panX = 0;
         state.panY = 0;
-        render();
+        if (is3D) render3D(); else render();
       });
 
       // Step 2 Inspector
@@ -2055,6 +2055,8 @@
 
       function render3D() {
         if (!is3D) return;
+        const zoomBtn = document.getElementById('zoomResetBtn');
+        if (zoomBtn) zoomBtn.textContent = `${Math.round(state.zoom * 100)}%`;
         const wrap = document.getElementById('canvasWrap');
         const dpr = window.devicePixelRatio || 1;
         const W = wrap.clientWidth || 360;
@@ -2246,19 +2248,59 @@
       });
 
       let drag3d = null;
+      const active3dPts = new Map();
+      let pinch3dStartDist = 0;
+      let pinch3dStartZoom = 1;
+
       canvas3d.addEventListener('pointerdown', (e) => {
         if (!is3D) return;
-        drag3d = { x: e.clientX, y: e.clientY, yaw: camYaw, pitch: camPitch };
-        canvas3d.setPointerCapture(e.pointerId);
+        active3dPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { canvas3d.setPointerCapture(e.pointerId); } catch (_) {}
+        if (active3dPts.size === 2) {
+          const pts = Array.from(active3dPts.values());
+          pinch3dStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+          pinch3dStartZoom = state.zoom;
+          drag3d = null;
+        } else if (active3dPts.size === 1) {
+          drag3d = { x: e.clientX, y: e.clientY, yaw: camYaw, pitch: camPitch };
+        }
       });
       canvas3d.addEventListener('pointermove', (e) => {
-        if (!drag3d || !is3D) return;
+        if (!is3D) return;
+        if (active3dPts.has(e.pointerId)) {
+          active3dPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+        if (active3dPts.size === 2) {
+          const pts = Array.from(active3dPts.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+          state.zoom = Math.max(0.4, Math.min(3.5, +(pinch3dStartZoom * (dist / pinch3dStartDist)).toFixed(2)));
+          render3D();
+          return;
+        }
+        if (!drag3d) return;
         camYaw = drag3d.yaw + (e.clientX - drag3d.x) * 0.009;
         camPitch = Math.max(0.25, Math.min(1.35, drag3d.pitch + (e.clientY - drag3d.y) * 0.007));
         render3D();
       });
-      canvas3d.addEventListener('pointerup', () => { drag3d = null; });
-      canvas3d.addEventListener('pointercancel', () => { drag3d = null; });
+      function end3dPointer(e) {
+        active3dPts.delete(e.pointerId);
+        if (active3dPts.size < 2) pinch3dStartDist = 0;
+        if (active3dPts.size === 1) {
+          const rem = Array.from(active3dPts.values())[0];
+          drag3d = { x: rem.x, y: rem.y, yaw: camYaw, pitch: camPitch };
+        } else {
+          drag3d = null;
+        }
+      }
+      canvas3d.addEventListener('pointerup', end3dPointer);
+      canvas3d.addEventListener('pointercancel', end3dPointer);
+      canvas3d.addEventListener('wheel', (e) => {
+        if (!is3D) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        state.zoom = Math.max(0.4, Math.min(3.5, +(state.zoom * factor).toFixed(2)));
+        render3D();
+      }, { passive: false });
 
       // ===== SHARE LINK / IMAGE / JSON BACKUP =====
       function encodePlanHash() {
