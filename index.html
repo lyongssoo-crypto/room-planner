@@ -1746,10 +1746,16 @@
           const pos = typeof op.pos === 'number' ? op.pos : 0.5;
           const start = 8 + Math.max(0, wallLen - len - 16) * pos;
           const pad = Math.min(len, 80);
-          if (op.wall === 'top') zones.push({ x: rm.x + start, y: rm.y, w: len, h: pad });
-          else if (op.wall === 'bottom') zones.push({ x: rm.x + start, y: rm.y + rm.h - pad, w: len, h: pad });
-          else if (op.wall === 'left') zones.push({ x: rm.x, y: rm.y + start, w: pad, h: len });
-          else if (op.wall === 'right') zones.push({ x: rm.x + rm.w - pad, y: rm.y + start, w: pad, h: len });
+          // Clear BOTH inside and outside the doorway so neither room blocks the door
+          if (op.wall === 'top') {
+            zones.push({ x: rm.x + start, y: rm.y - pad, w: len, h: pad * 2 });
+          } else if (op.wall === 'bottom') {
+            zones.push({ x: rm.x + start, y: rm.y + rm.h - pad, w: len, h: pad * 2 });
+          } else if (op.wall === 'left') {
+            zones.push({ x: rm.x - pad, y: rm.y + start, w: pad * 2, h: len });
+          } else if (op.wall === 'right') {
+            zones.push({ x: rm.x + rm.w - pad, y: rm.y + start, w: pad * 2, h: len });
+          }
         });
         return zones;
       }
@@ -1766,7 +1772,8 @@
 
         function tryPlaceInRoom(rm, name, origW, origH, color, preferCorner) {
           if (!rm) { skipped.push(name); return null; }
-          const margin = 6;
+          const margin = 3;
+          const otherRooms = state.rooms.filter(r => r.id !== rm.id && r.kind !== 'living' && r.kind !== 'hall');
           const orientations = origW === origH ? [[origW, origH]] : [[origW, origH], [origH, origW]];
           for (const [w, h] of orientations) {
             if (w + margin * 2 > rm.w || h + margin * 2 > rm.h) continue;
@@ -1797,7 +1804,8 @@
               if (box.x < rm.x || box.y < rm.y || box.x + w > rm.x + rm.w || box.y + h > rm.y + rm.h) continue;
               const hitFurn = placed.some(p => rectsOverlap(box, p));
               const hitDoor = doorZones.some(dz => rectsOverlap(box, dz));
-              if (!hitFurn && !hitDoor) {
+              const hitOtherRoom = otherRooms.some(or => rectsOverlap(box, or));
+              if (!hitFurn && !hitDoor && !hitOtherRoom) {
                 const item = {
                   id: 'f_auto_' + Date.now() + '_' + (seq++),
                   name, w, h, color: color || '#e7c89c',
@@ -1900,6 +1908,15 @@
           tryPlaceInRoom(st, '옷장', 90, 60, '#cba574', 'tr');
         }
 
+        // Fill any remaining empty bedroom as dress-room / extra storage & study
+        while (roomIdx < extraRooms.length) {
+          const rem = nextRoom();
+          tryPlaceInRoom(rem, '옷장', 120, 60, '#cba574', 'tl');
+          tryPlaceInRoom(rem, '옷장', 90, 60, '#cba574', 'tr');
+          tryPlaceInRoom(rem, '책상', 120, 60, '#e5cca8', 'bl');
+          tryPlaceInRoom(rem, '의자', 55, 55, '#d1d5db', 'bl');
+        }
+
         // 3. 거실 & 주방
         const cookZone = kitchen || living;
         if (cookZone) {
@@ -1913,9 +1930,9 @@
           const sofaW = living.w >= 340 ? 220 : 180;
           tryPlaceInRoom(living, '소파', sofaW, 90, '#cbd5e1', 'bl');
           tryPlaceInRoom(living, 'TV·거실장', 160, 45, '#b89668', 'br');
-          tryPlaceInRoom(living, fam === '1인 가구' ? '책상' : '4인 식탁', fam === '1인 가구' ? 110 : 140, fam === '1인 가구' ? 60 : 80, '#e3c396', 'tr');
-          tryPlaceInRoom(living, '에어컨', 45, 45, '#e2e8f0', 'br');
-          tryPlaceInRoom(living, '공기청정기', 40, 40, '#f1f5f9', 'bl');
+          tryPlaceInRoom(living, fam === '1인 가구' ? '책상' : '4인 식탁', fam === '1인 가구' ? 110 : 140, fam === '1인 가구' ? 60 : 80, '#e3c396', 'tl');
+          tryPlaceInRoom(living, '에어컨', 45, 45, '#e2e8f0', 'bl');
+          tryPlaceInRoom(living, '공기청정기', 40, 40, '#f1f5f9', 'br');
         }
 
         // 4. 다용도실 / 발코니 / 테라스 (세탁·건조·보일러)
@@ -1933,6 +1950,7 @@
         saveKey(STORAGE_KEYS.furniture, state.furniture);
         if (is3D) render3D(); else render();
         syncFurnInspector();
+        document.getElementById('runAiAnalysisBtn').click();
 
         if (skipped.length > 0) {
           showToast(`🪄 ${placed.length}개 자동 배치! (공간 부족 제외: ${skipped.slice(0, 3).join(', ')})`);
