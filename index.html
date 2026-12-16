@@ -747,6 +747,91 @@
         return { fill: '#ffffff', stroke: '#475569', text: '#1e293b' };
       }
 
+      function renderFurnitureSvg(f, isSel) {
+        const stroke = isSel ? '#2563eb' : '#78522b';
+        const sw = isSel ? 2.8 : 1.5;
+        const n = f.name || '';
+        const x = f.x, y = f.y, w = f.w, h = f.h;
+        let inner = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${f.color || '#ead4b4'}" stroke="${stroke}" stroke-width="${sw}" />`;
+
+        if (n.includes('침대')) {
+          const pad = Math.min(6, w * 0.06);
+          const pillowH = Math.min(34, h * 0.2);
+          const isDouble = w >= 135 || n.includes('퀸');
+          inner = `
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#d9b382" stroke="${stroke}" stroke-width="${sw}" />
+            <rect x="${x + pad}" y="${y + pad}" width="${w - pad * 2}" height="${h - pad * 2}" rx="4" fill="#fffdf9" stroke="#d6c7b2" stroke-width="1" />
+            <rect x="${x + pad}" y="${y + pad + pillowH + 6}" width="${w - pad * 2}" height="${Math.max(20, h - pad * 2 - pillowH - 6)}" rx="3" fill="#f3ebe0" stroke="#e2d5c3" stroke-width="1" />
+            <line x1="${x + pad}" y1="${y + pad + pillowH + 14}" x2="${x + w - pad}" y2="${y + pad + pillowH + 14}" stroke="#d6c7b2" stroke-width="1.2" />`;
+          if (isDouble) {
+            const pw = (w - pad * 3.5) / 2;
+            inner += `
+              <rect x="${x + pad * 1.2}" y="${y + pad + 3}" width="${pw}" height="${pillowH}" rx="5" fill="#ffffff" stroke="#cbbba6" stroke-width="1.2" />
+              <rect x="${x + w - pad * 1.2 - pw}" y="${y + pad + 3}" width="${pw}" height="${pillowH}" rx="5" fill="#ffffff" stroke="#cbbba6" stroke-width="1.2" />`;
+          } else {
+            inner += `<rect x="${x + pad * 1.5}" y="${y + pad + 3}" width="${w - pad * 3}" height="${pillowH}" rx="5" fill="#ffffff" stroke="#cbbba6" stroke-width="1.2" />`;
+          }
+        } else if (n.includes('소파')) {
+          const arm = Math.min(18, w * 0.1);
+          const back = Math.min(22, h * 0.26);
+          inner = `
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#cbd5e1" stroke="${isSel ? '#2563eb' : '#475569'}" stroke-width="${sw}" />
+            <rect x="${x + 3}" y="${y + 3}" width="${w - 6}" height="${back}" rx="5" fill="#94a3b8" />
+            <rect x="${x + 3}" y="${y + 3}" width="${arm}" height="${h - 6}" rx="5" fill="#94a3b8" />
+            <rect x="${x + w - arm - 3}" y="${y + 3}" width="${arm}" height="${h - 6}" rx="5" fill="#94a3b8" />
+            <line x1="${x + w / 3}" y1="${y + back + 4}" x2="${x + w / 3}" y2="${y + h - 4}" stroke="#94a3b8" stroke-width="1.2" />
+            <line x1="${x + (w * 2) / 3}" y1="${y + back + 4}" x2="${x + (w * 2) / 3}" y2="${y + h - 4}" stroke="#94a3b8" stroke-width="1.2" />`;
+        } else if (n.includes('식탁')) {
+          const cw = Math.min(28, w * 0.2);
+          const ch = 12;
+          inner = `
+            <rect x="${x + w * 0.22}" y="${y - ch + 2}" width="${cw}" height="${ch}" rx="4" fill="#d6c2a8" stroke="#8c6239" stroke-width="1" />
+            <rect x="${x + w * 0.78 - cw}" y="${y - ch + 2}" width="${cw}" height="${ch}" rx="4" fill="#d6c2a8" stroke="#8c6239" stroke-width="1" />
+            <rect x="${x + w * 0.22}" y="${y + h - 2}" width="${cw}" height="${ch}" rx="4" fill="#d6c2a8" stroke="#8c6239" stroke-width="1" />
+            <rect x="${x + w * 0.78 - cw}" y="${y + h - 2}" width="${cw}" height="${ch}" rx="4" fill="#d6c2a8" stroke="#8c6239" stroke-width="1" />
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#e6c79c" stroke="${stroke}" stroke-width="${sw}" />
+            <rect x="${x + 5}" y="${y + 5}" width="${w - 10}" height="${h - 10}" rx="3" fill="none" stroke="#c89f6c" stroke-width="1" />`;
+        } else if (n.includes('책상')) {
+          const mw = Math.min(44, w * 0.38);
+          const mh = Math.min(18, h * 0.3);
+          inner = `
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#e5cca8" stroke="${stroke}" stroke-width="${sw}" />
+            <rect x="${x + w / 2 - mw / 2}" y="${y + 6}" width="${mw}" height="${mh}" rx="2" fill="#475569" />
+            <rect x="${x + w / 2 - mw / 2 + 4}" y="${y + 8 + mh}" width="${mw - 8}" height="6" rx="1" fill="#94a3b8" />`;
+        } else if (n.includes('의자')) {
+          inner = `
+            <rect x="${x + 4}" y="${y + 4}" width="${w - 8}" height="${h - 8}" rx="12" fill="#e2e8f0" stroke="${isSel ? '#2563eb' : '#475569'}" stroke-width="${sw}" />
+            <rect x="${x + 6}" y="${y + 2}" width="${w - 12}" height="${Math.max(8, h * 0.22)}" rx="5" fill="#64748b" />`;
+        } else if (n.includes('싱크대')) {
+          const bw = Math.min(54, w * 0.25);
+          const bh = Math.max(20, h - 14);
+          inner = `
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#e2e8f0" stroke="${isSel ? '#2563eb' : '#475569'}" stroke-width="${sw}" />
+            <rect x="${x + 12}" y="${y + 7}" width="${bw}" height="${bh}" rx="4" fill="#cbd5e1" stroke="#64748b" stroke-width="1.2" />
+            <circle cx="${x + 12 + bw / 2}" cy="${y + 12}" r="3" fill="#475569" />
+            <circle cx="${x + w - 38}" cy="${y + h * 0.35}" r="8" fill="#334155" />
+            <circle cx="${x + w - 20}" cy="${y + h * 0.65}" r="7" fill="#334155" />
+            <circle cx="${x + w - 38}" cy="${y + h * 0.68}" r="5.5" fill="#334155" />`;
+        } else if (n.includes('냉장고')) {
+          inner = `
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#e2e8f0" stroke="${isSel ? '#2563eb' : '#475569'}" stroke-width="${sw}" />
+            <line x1="${x + w / 2}" y1="${y + 4}" x2="${x + w / 2}" y2="${y + h - 4}" stroke="#64748b" stroke-width="1.5" />
+            <rect x="${x + w / 2 - 6}" y="${y + h - 14}" width="3" height="10" rx="1" fill="#475569" />
+            <rect x="${x + w / 2 + 3}" y="${y + h - 14}" width="3" height="10" rx="1" fill="#475569" />`;
+        } else if (n.includes('TV') || n.includes('거실장')) {
+          inner = `
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#c8a274" stroke="${stroke}" stroke-width="${sw}" />
+            <rect x="${x + w * 0.15}" y="${y + h / 2 - 4}" width="${w * 0.7}" height="8" rx="2" fill="#1e293b" />`;
+        } else if (n.includes('옷장') || n.includes('책장')) {
+          inner = `
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#d4b082" stroke="${stroke}" stroke-width="${sw}" />
+            <line x1="${x}" y1="${y}" x2="${x + w}" y2="${y + h}" stroke="#a67c52" stroke-width="1" stroke-dasharray="3 3" />
+            <line x1="${x + w}" y1="${y}" x2="${x}" y2="${y + h}" stroke="#a67c52" stroke-width="1" stroke-dasharray="3 3" />`;
+        }
+
+        return inner;
+      }
+
       function render() {
         const vbW = 1100 / state.zoom;
         const vbH = 820 / state.zoom;
@@ -871,10 +956,10 @@
             const isSel = state.step === 3 && f.id === state.selectedFurnId;
             html += `
               <g class="furn-node" data-furn-id="${f.id}" opacity="${opacity}" style="cursor:${state.step === 3 ? 'move' : 'default'}">
-                <rect x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="4"
-                  fill="${f.color || '#e7c89c'}" stroke="${isSel ? '#2563eb' : '#78522b'}" stroke-width="${isSel ? 2.8 : 1.6}" />
-                <text x="${f.x + f.w / 2}" y="${f.y + f.h / 2 - 2}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2b2118">${escapeHtml(f.name)}</text>
-                <text x="${f.x + f.w / 2}" y="${f.y + f.h / 2 + 12}" text-anchor="middle" font-size="10" fill="#5c4328">${f.w}×${f.h}</text>
+                ${renderFurnitureSvg(f, isSel)}
+                <rect x="${f.x + f.w / 2 - 34}" y="${f.y + f.h / 2 - 13}" width="68" height="26" rx="6" fill="rgba(255,255,255,0.82)" />
+                <text x="${f.x + f.w / 2}" y="${f.y + f.h / 2 - 1}" text-anchor="middle" font-size="11" font-weight="700" fill="#1e293b">${escapeHtml(f.name)}</text>
+                <text x="${f.x + f.w / 2}" y="${f.y + f.h / 2 + 10}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#475569">${f.w}×${f.h}</text>
               </g>`;
           });
           if (state.step === 3 && state.selectedFurnId) {
