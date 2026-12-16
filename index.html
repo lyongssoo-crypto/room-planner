@@ -2262,25 +2262,43 @@
         return { x: sx, y: sy, depth };
       }
 
-      function addBoxFaces(faces, x, y, z, w, d, h, colTop, colSide1, colSide2, strokeCol) {
-        const pts = [
-          [x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z],
-          [x, y, z + h], [x + w, y, z + h], [x + w, y + d, z + h], [x, y + d, z + h]
-        ];
-        const quads = [
-          { idx: [4, 5, 6, 7], col: colTop },
-          { idx: [0, 1, 5, 4], col: colSide1 },
-          { idx: [1, 2, 6, 5], col: colSide2 },
-          { idx: [2, 3, 7, 6], col: colSide1 },
-          { idx: [3, 0, 4, 7], col: colSide2 }
-        ];
-        quads.forEach(q => {
-          faces.push({
-            pts: q.idx.map(i => pts[i]),
-            col: q.col,
-            stroke: strokeCol || 'rgba(30,41,59,0.35)'
-          });
-        });
+      function addBoxFaces(faces, x, y, z, w, d, h, colTop, colSide1, colSide2, strokeCol, subdivide) {
+        const step = subdivide ? 55 : 9999;
+        const nx = Math.max(1, Math.ceil(w / step));
+        const ny = Math.max(1, Math.ceil(d / step));
+        const cw = w / nx;
+        const cd = d / ny;
+        const sinY = Math.sin(camYaw), cosY = Math.cos(camYaw);
+        const sinP = Math.sin(camPitch), cosP = Math.cos(camPitch);
+        const vx = sinY * cosP, vy = cosY * cosP, vz = sinP;
+
+        for (let ix = 0; ix < nx; ix++) {
+          for (let iy = 0; iy < ny; iy++) {
+            const bx = x + ix * cw;
+            const by = y + iy * cd;
+            const pts = [
+              [bx, by, z], [bx + cw, by, z], [bx + cw, by + cd, z], [bx, by + cd, z],
+              [bx, by, z + h], [bx + cw, by, z + h], [bx + cw, by + cd, z + h], [bx, by + cd, z + h]
+            ];
+            const quads = [
+              { idx: [4, 5, 6, 7], col: colTop, n: [0, 0, 1] },
+              { idx: [0, 1, 5, 4], col: colSide1, n: [0, -1, 0], skip: iy > 0 },
+              { idx: [1, 2, 6, 5], col: colSide2, n: [1, 0, 0], skip: ix < nx - 1 },
+              { idx: [2, 3, 7, 6], col: colSide1, n: [0, 1, 0], skip: iy < ny - 1 },
+              { idx: [3, 0, 4, 7], col: colSide2, n: [-1, 0, 0], skip: ix > 0 }
+            ];
+            quads.forEach(q => {
+              if (q.skip) return;
+              const dot = q.n[0] * vx + q.n[1] * vy + q.n[2] * vz;
+              if (dot <= 0.001) return;
+              faces.push({
+                pts: q.idx.map(i => pts[i]),
+                col: q.col,
+                stroke: strokeCol || 'rgba(30,41,59,0.22)'
+              });
+            });
+          }
+        }
       }
 
       function render3D() {
@@ -2369,12 +2387,41 @@
               const bd = isHoriz ? wt : slen;
 
               if (sg.kind === 'wall') {
-                addBoxFaces(objFaces, bx, by, 0, bw, bd, wallH, '#64748b', '#f8fafc', '#e2e8f0', 'rgba(51,65,85,0.45)');
-              } else if (sg.kind === 'door' || sg.kind === 'sliding') {
-                addBoxFaces(objFaces, bx, by, 0, bw, bd, wallH * 0.86, '#92400e', '#b45309', '#78350f', 'rgba(69,26,3,0.6)');
+                addBoxFaces(objFaces, bx, by, 0, bw, bd, wallH, '#475569', '#f8fafc', '#e2e8f0', 'rgba(51,65,85,0.25)', true);
+              } else if (sg.kind === 'door') {
+                // Top lintel above door
+                const lintelZ = Math.round(wallH * 0.84);
+                addBoxFaces(objFaces, bx, by, lintelZ, bw, bd, wallH - lintelZ, '#475569', '#f8fafc', '#e2e8f0', 'rgba(51,65,85,0.25)', true);
+                // Slim door jambs (left & right)
+                const jSize = 5;
+                if (isHoriz) {
+                  addBoxFaces(objFaces, bx, by, 0, jSize, bd, lintelZ, '#78350f', '#92400e', '#78350f', 'rgba(69,26,3,0.4)', false);
+                  addBoxFaces(objFaces, bx + bw - jSize, by, 0, jSize, bd, lintelZ, '#78350f', '#92400e', '#78350f', 'rgba(69,26,3,0.4)', false);
+                  // Recessed door leaf + gold handle
+                  addBoxFaces(objFaces, bx + jSize, by + 2, 0, Math.max(10, bw - jSize * 2), Math.max(4, bd - 4), lintelZ - 2, '#92400e', '#d97706', '#b45309', 'rgba(69,26,3,0.45)', true);
+                  addBoxFaces(objFaces, bx + bw - 16, by + 1, 52, 7, bd - 2, 5, '#fbbf24', '#f59e0b', '#d97706', 'rgba(120,53,15,0.5)', false);
+                } else {
+                  addBoxFaces(objFaces, bx, by, 0, bw, jSize, lintelZ, '#78350f', '#92400e', '#78350f', 'rgba(69,26,3,0.4)', false);
+                  addBoxFaces(objFaces, bx, by + bd - jSize, 0, bw, jSize, lintelZ, '#78350f', '#92400e', '#78350f', 'rgba(69,26,3,0.4)', false);
+                  addBoxFaces(objFaces, bx + 2, by + jSize, 0, Math.max(4, bw - 4), Math.max(10, bd - jSize * 2), lintelZ - 2, '#92400e', '#d97706', '#b45309', 'rgba(69,26,3,0.45)', true);
+                  addBoxFaces(objFaces, bx + 1, by + bd - 16, 52, bw - 2, 7, 5, '#fbbf24', '#f59e0b', '#d97706', 'rgba(120,53,15,0.5)', false);
+                }
+              } else if (sg.kind === 'sliding') {
+                const lintelZ = Math.round(wallH * 0.86);
+                addBoxFaces(objFaces, bx, by, lintelZ, bw, bd, wallH - lintelZ, '#475569', '#f8fafc', '#e2e8f0', 'rgba(51,65,85,0.25)', true);
+                addBoxFaces(objFaces, bx, by, 0, bw, bd, lintelZ, '#334155', 'rgba(125,211,252,0.42)', 'rgba(56,189,248,0.42)', 'rgba(30,41,59,0.55)', true);
               } else if (sg.kind === 'window') {
-                addBoxFaces(objFaces, bx, by, 0, bw, bd, 45, '#cbd5e1', '#f1f5f9', '#e2e8f0', 'rgba(51,65,85,0.4)');
-                addBoxFaces(objFaces, bx, by, 45, bw, bd, wallH - 55, '#bae6fd', '#7dd3fc', '#38bdf8', 'rgba(2,132,199,0.55)');
+                // Lower sill wall
+                addBoxFaces(objFaces, bx, by, 0, bw, bd, 45, '#cbd5e1', '#f8fafc', '#e2e8f0', 'rgba(51,65,85,0.3)', true);
+                // Top lintel
+                addBoxFaces(objFaces, bx, by, wallH - 12, bw, bd, 12, '#475569', '#f8fafc', '#e2e8f0', 'rgba(51,65,85,0.3)', true);
+                // Translucent window glass + center mullion
+                addBoxFaces(objFaces, bx, by, 45, bw, bd, wallH - 57, '#e2e8f0', 'rgba(125,211,252,0.38)', 'rgba(56,189,248,0.38)', 'rgba(2,132,199,0.45)', true);
+                if (isHoriz && bw > 60) {
+                  addBoxFaces(objFaces, bx + bw / 2 - 2, by, 45, 4, bd, wallH - 57, '#475569', '#64748b', '#475569', 'rgba(30,41,59,0.5)', false);
+                } else if (!isHoriz && bd > 60) {
+                  addBoxFaces(objFaces, bx, by + bd / 2 - 2, 45, bw, 4, wallH - 57, '#475569', '#64748b', '#475569', 'rgba(30,41,59,0.5)', false);
+                }
               }
             });
           };
@@ -2385,42 +2432,55 @@
           buildWall('right', rm.x + rm.w, rm.y, rm.x + rm.w, rm.y + rm.h, false);
         });
 
-        // 3. 3D Furniture
+        // 3. 3D Furniture (with subdivision & architectural details)
         state.furniture.forEach(f => {
           const n = f.name || '';
           if (n.includes('2층')) {
-            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 35, '#d6b384', '#b89668', '#9c7b50');
-            addBoxFaces(objFaces, f.x + 4, f.y + 4, 35, f.w - 8, f.h - 8, 15, '#fff', '#f1f5f9', '#e2e8f0');
-            addBoxFaces(objFaces, f.x, f.y, 105, f.w, f.h, 25, '#c49b66', '#a47e4e', '#8c693e');
-            addBoxFaces(objFaces, f.x + 4, f.y + 4, 130, f.w - 8, f.h - 8, 15, '#f8fafc', '#e2e8f0', '#cbd5e1');
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 30, '#d6b384', '#b89668', '#9c7b50', null, true);
+            addBoxFaces(objFaces, f.x + 5, f.y + 5, 30, f.w - 10, f.h - 10, 14, '#fefce8', '#f1f5f9', '#e2e8f0', null, true);
+            addBoxFaces(objFaces, f.x, f.y, 102, f.w, f.h, 20, '#c49b66', '#a47e4e', '#8c693e', null, true);
+            addBoxFaces(objFaces, f.x + 5, f.y + 5, 122, f.w - 10, f.h - 10, 14, '#eff6ff', '#e2e8f0', '#cbd5e1', null, true);
           } else if (n.includes('침대')) {
-            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 28, '#cba574', '#b38b59', '#997343');
-            addBoxFaces(objFaces, f.x + 4, f.y + 4, 28, f.w - 8, f.h - 8, 18, '#f8fafc', '#e2e8f0', '#cbd5e1');
-            addBoxFaces(objFaces, f.x + 8, f.y + 8, 46, f.w - 16, Math.min(35, f.h * 0.22), 10, '#fff', '#e2e8f0', '#cbd5e1');
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 24, '#cba574', '#b38b59', '#997343', null, true);
+            addBoxFaces(objFaces, f.x + 4, f.y + 4, 24, f.w - 8, f.h - 8, 16, '#f8fafc', '#e2e8f0', '#cbd5e1', null, true);
+            addBoxFaces(objFaces, f.x + 6, f.y + f.h * 0.28, 40, f.w - 12, f.h * 0.66, 6, '#dbeafe', '#bfdbfe', '#93c5fd', null, true);
+            addBoxFaces(objFaces, f.x + 10, f.y + 8, 40, f.w - 20, Math.min(28, f.h * 0.16), 9, '#ffffff', '#f1f5f9', '#e2e8f0', null, false);
           } else if (n.includes('소파')) {
-            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 42, '#94a3b8', '#64748b', '#475569');
-            addBoxFaces(objFaces, f.x, f.y, 42, f.w, Math.min(26, f.h * 0.3), 38, '#cbd5e1', '#94a3b8', '#64748b');
+            const arm = Math.min(18, f.w * 0.12);
+            const back = Math.min(24, f.h * 0.28);
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 38, '#cbd5e1', '#94a3b8', '#64748b', null, true);
+            addBoxFaces(objFaces, f.x, f.y, 38, f.w, back, 36, '#94a3b8', '#64748b', '#475569', null, true);
+            addBoxFaces(objFaces, f.x, f.y, 38, arm, f.h, 22, '#94a3b8', '#64748b', '#475569', null, false);
+            addBoxFaces(objFaces, f.x + f.w - arm, f.y, 38, arm, f.h, 22, '#94a3b8', '#64748b', '#475569', null, false);
           } else if (n.includes('식탁')) {
-            addBoxFaces(objFaces, f.x, f.y, 65, f.w, f.h, 8, '#d6b384', '#b89668', '#9c7b50');
-            addBoxFaces(objFaces, f.x + 8, f.y + 8, 0, 12, 12, 65, '#9c7b50', '#785a36', '#5e4427');
-            addBoxFaces(objFaces, f.x + f.w - 20, f.y + f.h - 20, 0, 12, 12, 65, '#9c7b50', '#785a36', '#5e4427');
+            addBoxFaces(objFaces, f.x, f.y, 65, f.w, f.h, 7, '#d6b384', '#b89668', '#9c7b50', null, true);
+            addBoxFaces(objFaces, f.x + 8, f.y + 8, 0, 10, 10, 65, '#9c7b50', '#785a36', '#5e4427', null, false);
+            addBoxFaces(objFaces, f.x + f.w - 18, f.y + 8, 0, 10, 10, 65, '#9c7b50', '#785a36', '#5e4427', null, false);
+            addBoxFaces(objFaces, f.x + 8, f.y + f.h - 18, 0, 10, 10, 65, '#9c7b50', '#785a36', '#5e4427', null, false);
+            addBoxFaces(objFaces, f.x + f.w - 18, f.y + f.h - 18, 0, 10, 10, 65, '#9c7b50', '#785a36', '#5e4427', null, false);
           } else if (n.includes('싱크대')) {
-            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 85, '#f8fafc', '#e2e8f0', '#cbd5e1');
-            addBoxFaces(objFaces, f.x + f.w * 0.12, f.y + 10, 85, f.w * 0.26, f.h - 20, 4, '#64748b', '#475569', '#334155');
-          } else if (n.includes('냉장고') || n.includes('옷장') || n.includes('스타일러')) {
-            const h = n.includes('김치') ? 115 : 180;
-            const cTop = n.includes('옷장') ? '#d6b384' : '#e2e8f0';
-            const cS1 = n.includes('옷장') ? '#b89668' : '#cbd5e1';
-            const cS2 = n.includes('옷장') ? '#9c7b50' : '#94a3b8';
-            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, h, cTop, cS1, cS2);
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 82, '#ffffff', '#e2e8f0', '#cbd5e1', null, true);
+            addBoxFaces(objFaces, f.x + f.w * 0.12, f.y + 10, 82, f.w * 0.26, f.h - 20, 4, '#64748b', '#475569', '#334155', null, false);
+            addBoxFaces(objFaces, f.x + f.w * 0.56, f.y + 10, 82, f.w * 0.28, f.h - 20, 3, '#1e293b', '#0f172a', '#020617', null, false);
+          } else if (n.includes('옷장')) {
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 140, '#e5cca8', '#d6b384', '#b89668', null, true);
+            // Subtle door handle accent
+            addBoxFaces(objFaces, f.x + f.w * 0.48, f.y + f.h - 3, 60, 4, 4, 30, '#475569', '#334155', '#1e293b', null, false);
+          } else if (n.includes('냉장고') || n.includes('스타일러')) {
+            const h = n.includes('김치') ? 105 : 140;
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, h, '#f8fafc', '#e2e8f0', '#cbd5e1', null, true);
+            addBoxFaces(objFaces, f.x + f.w * 0.48, f.y + f.h - 3, 55, 4, 4, 35, '#94a3b8', '#64748b', '#475569', null, false);
           } else if (n.includes('TV')) {
-            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 42, '#b89668', '#9c7b50', '#785a36');
-            addBoxFaces(objFaces, f.x + f.w * 0.15, f.y + f.h * 0.4, 42, f.w * 0.7, 6, 62, '#1e293b', '#0f172a', '#020617');
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 40, '#b89668', '#9c7b50', '#785a36', null, true);
+            addBoxFaces(objFaces, f.x + f.w * 0.15, f.y + f.h * 0.4, 40, f.w * 0.7, 6, 58, '#1e293b', '#0f172a', '#020617', null, false);
           } else if (n.includes('책상')) {
-            addBoxFaces(objFaces, f.x, f.y, 68, f.w, f.h, 6, '#e5cca8', '#cba574', '#b38b59');
-            addBoxFaces(objFaces, f.x + f.w * 0.3, f.y + 10, 74, f.w * 0.4, 6, 36, '#334155', '#1e293b', '#0f172a');
+            addBoxFaces(objFaces, f.x, f.y, 68, f.w, f.h, 6, '#e5cca8', '#cba574', '#b38b59', null, true);
+            addBoxFaces(objFaces, f.x + f.w * 0.3, f.y + 10, 74, f.w * 0.4, 6, 34, '#334155', '#1e293b', '#0f172a', null, false);
+          } else if (n.includes('세탁기') || n.includes('건조기')) {
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 85, '#f8fafc', '#e2e8f0', '#cbd5e1', null, false);
+            addBoxFaces(objFaces, f.x + f.w * 0.2, f.y + f.h - 4, 25, f.w * 0.6, 4, 38, '#334155', '#475569', '#1e293b', null, false);
           } else {
-            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 75, '#e2e8f0', '#cbd5e1', '#94a3b8');
+            addBoxFaces(objFaces, f.x, f.y, 0, f.w, f.h, 72, '#f1f5f9', '#e2e8f0', '#cbd5e1', null, true);
           }
         });
 
