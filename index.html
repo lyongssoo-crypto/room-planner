@@ -321,6 +321,7 @@
           <div class="inline-row">
             <button type="button" class="btn btn-secondary btn-sm" data-add-kind="room">+ 방</button>
             <button type="button" class="btn btn-secondary btn-sm" data-add-kind="living">+ 거실</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="kitchen">+ 주방</button>
             <button type="button" class="btn btn-secondary btn-sm" data-add-kind="hall">+ 복도</button>
             <button type="button" class="btn btn-secondary btn-sm" data-add-kind="entry">+ 현관</button>
             <button type="button" class="btn btn-secondary btn-sm" data-add-kind="bath">+ 화장실</button>
@@ -345,6 +346,7 @@
                 <select id="roomKindSelect">
                   <option value="room">방 (침실)</option>
                   <option value="living">거실</option>
+                  <option value="kitchen">주방</option>
                   <option value="hall">복도</option>
                   <option value="entry">현관</option>
                   <option value="bath">화장실</option>
@@ -484,7 +486,9 @@
         { name: '옷장', w: 100, h: 60, color: '#cba574' },
         { name: '3인 소파', w: 200, h: 90, color: '#cbd5e1' },
         { name: '4인 식탁', w: 140, h: 80, color: '#e3c396' },
-        { name: 'TV·거실장', w: 160, h: 40, color: '#b89668' }
+        { name: 'TV·거실장', w: 160, h: 40, color: '#b89668' },
+        { name: '싱크대', w: 240, h: 65, color: '#cbd5e1' },
+        { name: '냉장고', w: 90, h: 75, color: '#e2e8f0' }
       ];
 
       let state = {
@@ -639,11 +643,16 @@
         ops.push({ id: 'om' + masterId, roomId: masterId, wall: 'top', type: 'door', len: 90, pos: 0.82, flip: false });
         ops.push({ id: 'omw' + masterId, roomId: masterId, wall: 'bottom', type: 'window', len: 180, pos: 0.5, flip: false });
 
-        // Living Room (editable block!)
-        const livingW = Math.max(260, hallW - masterW);
+        // Living Room (editable block!) + Kitchen (주방)
+        const livingTotalW = Math.max(260, hallW - masterW);
+        const livingW = Math.max(200, Math.round((livingTotalW * 0.65) / 10) * 10);
+        const kitchenW = Math.max(180, livingTotalW - livingW);
         const livingId = 'r' + (idSeq++);
         generated.push({ id: livingId, name: '거실', kind: 'living', x: startX + masterW, y: bottomY, w: livingW, h: masterH });
-        ops.push({ id: 'olv' + livingId, roomId: livingId, wall: 'bottom', type: 'sliding', len: 220, pos: 0.5, flip: false });
+        ops.push({ id: 'olv' + livingId, roomId: livingId, wall: 'bottom', type: 'sliding', len: 200, pos: 0.5, flip: false });
+
+        const kitchenId = 'r' + (idSeq++);
+        generated.push({ id: kitchenId, name: '주방', kind: 'kitchen', x: startX + masterW + livingW, y: bottomY, w: kitchenW, h: Math.round((masterH * 0.75) / 10) * 10 });
 
         // Balconies
         let balX = startX + masterW;
@@ -702,6 +711,7 @@
 
       function getRoomColors(kind) {
         if (kind === 'living') return { fill: 'rgba(251, 191, 36, 0.16)', stroke: '#d97706', text: '#b45309' };
+        if (kind === 'kitchen') return { fill: '#fff7ed', stroke: '#ea580c', text: '#9a3412' };
         if (kind === 'hall') return { fill: 'rgba(14, 165, 233, 0.13)', stroke: '#0284c7', text: '#0369a1' };
         if (kind === 'entry') return { fill: '#e2e8f0', stroke: '#475569', text: '#1e293b' };
         if (kind === 'bath') return { fill: '#f1f5f9', stroke: '#475569', text: '#1e293b' };
@@ -1274,6 +1284,7 @@
           const defaults = {
             room: { name: '새 방', w: 280, h: 260 },
             living: { name: '거실', w: 400, h: 320 },
+            kitchen: { name: '주방', w: 260, h: 220 },
             hall: { name: '복도', w: 360, h: 110 },
             entry: { name: '현관', w: 130, h: 120 },
             bath: { name: '화장실', w: 170, h: 210 },
