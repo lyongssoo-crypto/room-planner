@@ -510,6 +510,14 @@
             <button type="button" class="type-chip btn-sm" data-hh-life="재택·서재" style="padding:5px 9px;font-size:12px;">재택·서재</button>
             <button type="button" class="type-chip btn-sm" data-hh-life="반려동물" style="padding:5px 9px;font-size:12px;">반려동물</button>
           </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="autoPlaceFurnBtn" style="width:100%;margin-bottom:7px;border-color:var(--primary);color:var(--primary);font-weight:700;">🪄 필수 가구·가전 자동 배치</button>
+          <div id="autoFurnConfirmBox" class="confirm-bar hidden" style="margin-bottom:7px;">
+            <span>기존 가구를 지우고 새로 자동 배치할까요?</span>
+            <div class="inline-row">
+              <button type="button" class="btn btn-secondary btn-sm" id="cancelAutoFurnBtn">취소</button>
+              <button type="button" class="btn btn-primary btn-sm" id="confirmAutoFurnBtn">자동 배치</button>
+            </div>
+          </div>
           <button type="button" class="btn btn-primary btn-sm" id="runAiAnalysisBtn" style="width:100%;">✨ 내 배치 정밀 분석 보기</button>
           <div id="aiAnalysisResult" class="hidden" style="margin-top:10px;background:#fff;border:1px solid var(--border-strong);border-radius:10px;padding:11px;font-size:12.5px;line-height:1.6;"></div>
         </div>
@@ -1726,6 +1734,228 @@
       function rectsOverlap(a, b) {
         return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
       }
+
+      function getDoorSwingZones() {
+        const zones = [];
+        state.openings.forEach(op => {
+          if (op.type !== 'door') return;
+          const rm = state.rooms.find(r => r.id === op.roomId);
+          if (!rm) return;
+          const wallLen = (op.wall === 'top' || op.wall === 'bottom') ? rm.w : rm.h;
+          const len = Math.min(op.len || 85, Math.max(30, wallLen - 16));
+          const pos = typeof op.pos === 'number' ? op.pos : 0.5;
+          const start = 8 + Math.max(0, wallLen - len - 16) * pos;
+          const pad = Math.min(len, 80);
+          if (op.wall === 'top') zones.push({ x: rm.x + start, y: rm.y, w: len, h: pad });
+          else if (op.wall === 'bottom') zones.push({ x: rm.x + start, y: rm.y + rm.h - pad, w: len, h: pad });
+          else if (op.wall === 'left') zones.push({ x: rm.x, y: rm.y + start, w: pad, h: len });
+          else if (op.wall === 'right') zones.push({ x: rm.x + rm.w - pad, y: rm.y + start, w: pad, h: len });
+        });
+        return zones;
+      }
+
+      function autoPlaceEssentialFurniture() {
+        if (state.rooms.length === 0) {
+          showToast('먼저 방·공간을 생성해 주세요');
+          return;
+        }
+        const placed = [];
+        const skipped = [];
+        const doorZones = getDoorSwingZones();
+        let seq = 1;
+
+        function tryPlaceInRoom(rm, name, origW, origH, color, preferCorner) {
+          if (!rm) { skipped.push(name); return null; }
+          const margin = 6;
+          const orientations = origW === origH ? [[origW, origH]] : [[origW, origH], [origH, origW]];
+          for (const [w, h] of orientations) {
+            if (w + margin * 2 > rm.w || h + margin * 2 > rm.h) continue;
+            const xs = [];
+            const ys = [];
+            const minX = rm.x + margin, maxX = rm.x + rm.w - w - margin;
+            const minY = rm.y + margin, maxY = rm.y + rm.h - h - margin;
+            for (let x = minX; x <= maxX; x += 20) xs.push(Math.round(x / 10) * 10);
+            if (!xs.includes(Math.round(maxX / 10) * 10)) xs.push(Math.round(maxX / 10) * 10);
+            for (let y = minY; y <= maxY; y += 20) ys.push(Math.round(y / 10) * 10);
+            if (!ys.includes(Math.round(maxY / 10) * 10)) ys.push(Math.round(maxY / 10) * 10);
+
+            if (preferCorner === 'tr' || preferCorner === 'br') xs.reverse();
+            if (preferCorner === 'bl' || preferCorner === 'br') ys.reverse();
+
+            // Prefer wall-hugging positions first
+            const candidates = [];
+            ys.forEach((y, yi) => {
+              xs.forEach((x, xi) => {
+                const onWall = (yi === 0 || yi === ys.length - 1 || xi === 0 || xi === xs.length - 1);
+                candidates.push({ x, y, prio: onWall ? 0 : 1 });
+              });
+            });
+            candidates.sort((a, b) => a.prio - b.prio);
+
+            for (const c of candidates) {
+              const box = { x: c.x, y: c.y, w, h };
+              if (box.x < rm.x || box.y < rm.y || box.x + w > rm.x + rm.w || box.y + h > rm.y + rm.h) continue;
+              const hitFurn = placed.some(p => rectsOverlap(box, p));
+              const hitDoor = doorZones.some(dz => rectsOverlap(box, dz));
+              if (!hitFurn && !hitDoor) {
+                const item = {
+                  id: 'f_auto_' + Date.now() + '_' + (seq++),
+                  name, w, h, color: color || '#e7c89c',
+                  x: box.x, y: box.y
+                };
+                placed.push(item);
+                return item;
+              }
+            }
+          }
+          skipped.push(name);
+          return null;
+        }
+
+        const fam = state.household.family;
+        const kids = state.household.children || ['자녀 없음'];
+        const life = state.household.life || [];
+        const hasKids = kids.some(k => k !== '자녀 없음');
+        const sepBed = life.includes('잠자리 분리');
+        const hasStudy = life.includes('재택·서재');
+
+        const bedrooms = state.rooms.filter(r => r.kind === 'room' || r.kind === 'alpha')
+          .sort((a, b) => (b.w * b.h) - (a.w * a.h));
+        const living = state.rooms.find(r => r.kind === 'living');
+        const kitchen = state.rooms.find(r => r.kind === 'kitchen');
+        const utility = state.rooms.find(r => r.kind === 'utility');
+        const balcony = state.rooms.find(r => r.kind === 'balcony');
+        const terrace = state.rooms.find(r => r.kind === 'terrace');
+
+        // 1. 안방 (bedrooms[0])
+        const master = bedrooms[0];
+        if (master) {
+          if (fam === '1인 가구') {
+            tryPlaceInRoom(master, '싱글 침대', 100, 200, '#ead4b4', 'tr');
+          } else {
+            tryPlaceInRoom(master, '퀸 침대', 150, 200, '#e7c89c', 'tr');
+          }
+          tryPlaceInRoom(master, '옷장', 120, 60, '#cba574', 'tl');
+          if (bedrooms.length === 1 && hasStudy) {
+            tryPlaceInRoom(master, '책상', 120, 60, '#e5cca8', 'bl');
+            tryPlaceInRoom(master, '의자', 55, 55, '#d1d5db', 'bl');
+          }
+        }
+
+        // 2. 나머지 방들 (자녀/부부 분리/서재/조부모)
+        const extraRooms = bedrooms.slice(1);
+        let roomIdx = 0;
+        const nextRoom = () => extraRooms[roomIdx++] || null;
+
+        if (fam === '조부모 부양(3세대)' && extraRooms[roomIdx]) {
+          const gr = nextRoom();
+          tryPlaceInRoom(gr, '싱글 침대', 100, 200, '#ead4b4', 'tl');
+          tryPlaceInRoom(gr, '옷장', 90, 60, '#cba574', 'tr');
+        }
+
+        if (sepBed && extraRooms[roomIdx]) {
+          const sr = nextRoom();
+          tryPlaceInRoom(sr, '싱글 침대', 100, 200, '#ead4b4', 'tr');
+          tryPlaceInRoom(sr, '옷장', 90, 60, '#cba574', 'tl');
+        }
+
+        if (hasKids) {
+          const twoSameYoung = kids.some(k => k.includes('유아·초등(남남)') || k.includes('유아·초등(여여)'));
+          const twoDiff = kids.some(k => k.includes('(남여)'));
+          const olderTwo = kids.some(k => k.includes('중·고등') || k.includes('대학생'));
+
+          if (twoDiff || olderTwo) {
+            // 2개 방 이상이면 분리, 1개 방이면 2층 침대
+            if (extraRooms.length - roomIdx >= 2) {
+              for (let i = 0; i < 2; i++) {
+                const kr = nextRoom();
+                tryPlaceInRoom(kr, '싱글 침대', 100, 200, '#ead4b4', 'tl');
+                tryPlaceInRoom(kr, '책상', 120, 60, '#e5cca8', 'tr');
+                tryPlaceInRoom(kr, '의자', 55, 55, '#d1d5db', 'tr');
+                tryPlaceInRoom(kr, '옷장', 90, 60, '#cba574', 'bl');
+              }
+            } else if (extraRooms[roomIdx]) {
+              const kr = nextRoom();
+              tryPlaceInRoom(kr, '2층 침대', 120, 210, '#d8b78e', 'tr');
+              tryPlaceInRoom(kr, '책상', 120, 60, '#e5cca8', 'tl');
+              tryPlaceInRoom(kr, '옷장', 90, 60, '#cba574', 'bl');
+            }
+          } else if (twoSameYoung && extraRooms[roomIdx]) {
+            const kr = nextRoom();
+            tryPlaceInRoom(kr, '2층 침대', 120, 210, '#d8b78e', 'tr');
+            tryPlaceInRoom(kr, '옷장', 90, 60, '#cba574', 'tl');
+            tryPlaceInRoom(kr, '책상', 120, 60, '#e5cca8', 'bl');
+          } else if (extraRooms[roomIdx]) {
+            const kr = nextRoom();
+            tryPlaceInRoom(kr, '싱글 침대', 100, 200, '#ead4b4', 'tr');
+            tryPlaceInRoom(kr, '책상', 120, 60, '#e5cca8', 'tl');
+            tryPlaceInRoom(kr, '옷장', 90, 60, '#cba574', 'bl');
+          }
+        }
+
+        if (hasStudy && extraRooms[roomIdx]) {
+          const st = nextRoom();
+          tryPlaceInRoom(st, '책상', 140, 70, '#e5cca8', 'tl');
+          tryPlaceInRoom(st, '의자', 55, 55, '#d1d5db', 'tl');
+          tryPlaceInRoom(st, '옷장', 90, 60, '#cba574', 'tr');
+        }
+
+        // 3. 거실 & 주방
+        const cookZone = kitchen || living;
+        if (cookZone) {
+          tryPlaceInRoom(cookZone, '싱크대', 180, 65, '#cbd5e1', 'tl');
+          tryPlaceInRoom(cookZone, '냉장고', 90, 75, '#e2e8f0', 'tl');
+          if (hasKids || fam === '조부모 부양(3세대)') {
+            tryPlaceInRoom(cookZone, '김치냉장고', 70, 70, '#e2e8f0', 'tl');
+          }
+        }
+        if (living) {
+          const sofaW = living.w >= 340 ? 220 : 180;
+          tryPlaceInRoom(living, '소파', sofaW, 90, '#cbd5e1', 'bl');
+          tryPlaceInRoom(living, 'TV·거실장', 160, 45, '#b89668', 'br');
+          tryPlaceInRoom(living, fam === '1인 가구' ? '책상' : '4인 식탁', fam === '1인 가구' ? 110 : 140, fam === '1인 가구' ? 60 : 80, '#e3c396', 'tr');
+          tryPlaceInRoom(living, '에어컨', 45, 45, '#e2e8f0', 'br');
+          tryPlaceInRoom(living, '공기청정기', 40, 40, '#f1f5f9', 'bl');
+        }
+
+        // 4. 다용도실 / 발코니 / 테라스 (세탁·건조·보일러)
+        const laundryZone = utility || balcony || terrace || living;
+        if (laundryZone) {
+          tryPlaceInRoom(laundryZone, '세탁기', 70, 75, '#e2e8f0', 'tl');
+          if (hasKids || fam !== '1인 가구') {
+            tryPlaceInRoom(laundryZone, '건조기', 70, 75, '#e2e8f0', 'tr');
+          }
+          tryPlaceInRoom(laundryZone, '보일러', 50, 50, '#d8c3a5', 'bl');
+        }
+
+        state.furniture = placed;
+        state.selectedFurnId = placed[0]?.id || null;
+        saveKey(STORAGE_KEYS.furniture, state.furniture);
+        if (is3D) render3D(); else render();
+        syncFurnInspector();
+
+        if (skipped.length > 0) {
+          showToast(`🪄 ${placed.length}개 자동 배치! (공간 부족 제외: ${skipped.slice(0, 3).join(', ')})`);
+        } else {
+          showToast(`🪄 필수 가구·가전 ${placed.length}개를 자동 배치했어요!`);
+        }
+      }
+
+      const autoFurnConfirmBox = document.getElementById('autoFurnConfirmBox');
+      document.getElementById('autoPlaceFurnBtn').addEventListener('click', () => {
+        if (state.furniture.length > 0) {
+          autoFurnConfirmBox.classList.remove('hidden');
+        } else {
+          autoPlaceEssentialFurniture();
+        }
+      });
+      document.getElementById('cancelAutoFurnBtn').addEventListener('click', () => {
+        autoFurnConfirmBox.classList.add('hidden');
+      });
+      document.getElementById('confirmAutoFurnBtn').addEventListener('click', () => {
+        autoFurnConfirmBox.classList.add('hidden');
+        autoPlaceEssentialFurniture();
+      });
 
       document.getElementById('runAiAnalysisBtn').addEventListener('click', () => {
         const box = document.getElementById('aiAnalysisResult');
