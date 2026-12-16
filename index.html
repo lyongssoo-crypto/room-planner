@@ -2281,11 +2281,11 @@
               [bx, by, z + h], [bx + cw, by, z + h], [bx + cw, by + cd, z + h], [bx, by + cd, z + h]
             ];
             const quads = [
-              { idx: [4, 5, 6, 7], col: colTop, n: [0, 0, 1] },
-              { idx: [0, 1, 5, 4], col: colSide1, n: [0, -1, 0], skip: iy > 0 },
-              { idx: [1, 2, 6, 5], col: colSide2, n: [1, 0, 0], skip: ix < nx - 1 },
-              { idx: [2, 3, 7, 6], col: colSide1, n: [0, 1, 0], skip: iy < ny - 1 },
-              { idx: [3, 0, 4, 7], col: colSide2, n: [-1, 0, 0], skip: ix > 0 }
+              { idx: [4, 5, 6, 7], col: colTop, n: [0, 0, 1], edges: [iy === 0, ix === nx - 1, iy === ny - 1, ix === 0] },
+              { idx: [0, 1, 5, 4], col: colSide1, n: [0, -1, 0], skip: iy > 0, edges: [true, ix === nx - 1, true, ix === 0] },
+              { idx: [1, 2, 6, 5], col: colSide2, n: [1, 0, 0], skip: ix < nx - 1, edges: [true, iy === ny - 1, true, iy === 0] },
+              { idx: [2, 3, 7, 6], col: colSide1, n: [0, 1, 0], skip: iy < ny - 1, edges: [true, ix === 0, true, ix === nx - 1] },
+              { idx: [3, 0, 4, 7], col: colSide2, n: [-1, 0, 0], skip: ix > 0, edges: [true, iy === 0, true, iy === ny - 1] }
             ];
             quads.forEach(q => {
               if (q.skip) return;
@@ -2294,7 +2294,8 @@
               faces.push({
                 pts: q.idx.map(i => pts[i]),
                 col: q.col,
-                stroke: strokeCol || 'rgba(30,41,59,0.22)'
+                stroke: strokeCol || 'rgba(30,41,59,0.28)',
+                edges: q.edges
               });
             });
           }
@@ -2510,7 +2511,7 @@
         const projected = objFaces.map(face => {
           const pts2d = face.pts.map(pt => project3d(pt[0], pt[1], pt[2], cx, cy, scale, W, H));
           const avgDepth = pts2d.reduce((a, p) => a + p.depth, 0) / pts2d.length;
-          return { pts2d, avgDepth, col: face.col, stroke: face.stroke };
+          return { pts2d, avgDepth, col: face.col, stroke: face.stroke, edges: face.edges };
         });
         projected.sort((a, b) => a.avgDepth - b.avgDepth);
 
@@ -2521,9 +2522,25 @@
           ctx.closePath();
           ctx.fillStyle = f.col;
           ctx.fill();
-          ctx.strokeStyle = f.stroke;
-          ctx.lineWidth = 0.8;
-          ctx.stroke();
+          if (!String(f.col).startsWith('rgba')) {
+            ctx.strokeStyle = f.col;
+            ctx.lineWidth = 0.6;
+            ctx.stroke();
+          }
+          if (f.stroke && f.stroke !== 'none') {
+            ctx.strokeStyle = f.stroke;
+            ctx.lineWidth = 0.85;
+            const edges = f.edges || [true, true, true, true];
+            for (let i = 0; i < 4; i++) {
+              if (!edges[i]) continue;
+              const p1 = f.pts2d[i];
+              const p2 = f.pts2d[(i + 1) % 4];
+              ctx.beginPath();
+              ctx.moveTo(p1.x, p1.y);
+              ctx.lineTo(p2.x, p2.y);
+              ctx.stroke();
+            }
+          }
         });
       }
 
