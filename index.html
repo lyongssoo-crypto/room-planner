@@ -1490,6 +1490,7 @@
           if (id === 'roomWInput') rm.w = val; else rm.h = val;
           saveKey(STORAGE_KEYS.rooms, state.rooms);
           render();
+          syncRoomInspector();
         });
       });
 
