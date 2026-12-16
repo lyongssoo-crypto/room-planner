@@ -342,6 +342,7 @@
             도면에서 방·거실·복도를 눌러 이동하거나 파란 모서리를 끌어 크기를 조절해 보세요.
           </div>
           <div id="roomInspector" class="hidden">
+            <div id="roomAreaBadge" style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px;"></div>
             <div class="dim-grid">
               <div class="dim-field">
                 <label>공간 이름</label>
@@ -751,6 +752,25 @@
         showToast('기본 배치로 정렬했어요');
       });
 
+      function updateSummaryPill() {
+        const c = state.config;
+        let indoorCm2 = 0;
+        let serviceCm2 = 0;
+        state.rooms.forEach(rm => {
+          const area = (rm.w || 0) * (rm.h || 0);
+          if (rm.kind === 'balcony' || rm.kind === 'terrace') serviceCm2 += area;
+          else indoorCm2 += area;
+        });
+        const indoorM2 = indoorCm2 / 10000;
+        const indoorPy = indoorM2 / 3.305785;
+        const serviceM2 = serviceCm2 / 10000;
+        const servicePy = serviceM2 / 3.305785;
+        const areaStr = indoorCm2 > 0
+          ? ` · 실평수 ${indoorPy.toFixed(1)}평(${indoorM2.toFixed(1)}㎡)` + (serviceCm2 > 0 ? ` + 서비스 ${servicePy.toFixed(1)}평` : '')
+          : '';
+        summaryPill.textContent = `${c.pyeong}평 ${c.type} · 방 ${c.rooms} · 화 ${c.baths} · 발 ${c.balconies}${areaStr}`;
+      }
+
       function setStep(stepNum) {
         state.step = stepNum;
         stepBtns.forEach(b => b.classList.toggle('active', Number(b.dataset.step) === stepNum));
@@ -764,7 +784,7 @@
           sideStep2.classList.toggle('hidden', stepNum !== 2);
           sideStep3.classList.toggle('hidden', stepNum !== 3);
           document.getElementById('furnLegend').classList.toggle('hidden', stepNum !== 3);
-          summaryPill.textContent = `${state.config.pyeong}평 ${state.config.type} · 방 ${state.config.rooms} · 화 ${state.config.baths} · 발 ${state.config.balconies}`;
+          updateSummaryPill();
           render();
           syncRoomInspector();
           syncFurnInspector();
@@ -891,6 +911,7 @@
       }
 
       function render() {
+        updateSummaryPill();
         const vbW = 1100 / state.zoom;
         const vbH = 820 / state.zoom;
         const vbX = (1100 - vbW) / 2 + state.panX;
@@ -1413,6 +1434,10 @@
         document.getElementById('noRoomSelected').classList.toggle('hidden', !!rm);
         document.getElementById('roomInspector').classList.toggle('hidden', !rm);
         if (!rm) return;
+        const rmM2 = (rm.w * rm.h) / 10000;
+        const rmPy = rmM2 / 3.305785;
+        const badge = document.getElementById('roomAreaBadge');
+        if (badge) badge.textContent = `📐 이 공간 면적: ${rmM2.toFixed(1)}㎡ (${rmPy.toFixed(1)}평)`;
         document.getElementById('roomNameInput').value = rm.name;
         document.getElementById('roomKindSelect').value = rm.kind || 'room';
         document.getElementById('roomWInput').value = rm.w;
