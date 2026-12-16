@@ -327,6 +327,12 @@
             <button type="button" class="btn btn-secondary btn-sm" data-add-kind="bath">+ 화장실</button>
             <button type="button" class="btn btn-secondary btn-sm" data-add-kind="balcony">+ 발코니</button>
             <button type="button" class="btn btn-secondary btn-sm" data-add-kind="terrace">+ 테라스</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="pantry">+ 팬트리</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="storage">+ 창고</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="utility">+ 다용도실</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="alpha">+ 알파룸</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="stairs">+ 계단</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-kind="shelter">+ 대피공간</button>
           </div>
         </div>
 
@@ -352,6 +358,12 @@
                   <option value="bath">화장실</option>
                   <option value="balcony">발코니</option>
                   <option value="terrace">테라스</option>
+                  <option value="pantry">팬트리</option>
+                  <option value="storage">창고</option>
+                  <option value="utility">다용도실</option>
+                  <option value="alpha">알파룸</option>
+                  <option value="stairs">계단</option>
+                  <option value="shelter">대피공간</option>
                 </select>
               </div>
             </div>
@@ -717,6 +729,12 @@
         if (kind === 'bath') return { fill: '#f1f5f9', stroke: '#475569', text: '#1e293b' };
         if (kind === 'balcony') return { fill: '#ecfdf5', stroke: '#059669', text: '#065f46' };
         if (kind === 'terrace') return { fill: '#fefce8', stroke: '#ca8a04', text: '#854d0e' };
+        if (kind === 'pantry') return { fill: '#faf5ff', stroke: '#7c3aed', text: '#5b21b6' };
+        if (kind === 'storage') return { fill: '#f3f4f6', stroke: '#4b5563', text: '#374151' };
+        if (kind === 'utility') return { fill: '#ecfeff', stroke: '#0891b2', text: '#155e75' };
+        if (kind === 'alpha') return { fill: '#f5f3ff', stroke: '#6366f1', text: '#3730a3' };
+        if (kind === 'stairs') return { fill: '#f8fafc', stroke: '#334155', text: '#1e293b' };
+        if (kind === 'shelter') return { fill: '#fef2f2', stroke: '#dc2626', text: '#991b1b' };
         return { fill: '#ffffff', stroke: '#475569', text: '#1e293b' };
       }
 
@@ -1289,7 +1307,13 @@
             entry: { name: '현관', w: 130, h: 120 },
             bath: { name: '화장실', w: 170, h: 210 },
             balcony: { name: '발코니', w: 260, h: 110 },
-            terrace: { name: '테라스', w: 300, h: 160 }
+            terrace: { name: '테라스', w: 300, h: 160 },
+            pantry: { name: '팬트리', w: 160, h: 120 },
+            storage: { name: '창고', w: 160, h: 140 },
+            utility: { name: '다용도실', w: 200, h: 140 },
+            alpha: { name: '알파룸', w: 240, h: 220 },
+            stairs: { name: '계단', w: 220, h: 110 },
+            shelter: { name: '대피공간', w: 140, h: 120 }
           };
           const d = defaults[kind] || defaults.room;
           const newRm = { id: 'r_' + Date.now(), name: d.name, kind, x: 180, y: 180, w: d.w, h: d.h };
