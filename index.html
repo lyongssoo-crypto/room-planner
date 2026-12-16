@@ -470,6 +470,21 @@
         </div>
 
         <div class="sub-box">
+          <h4>🤖 AI 맞춤형 배치 분석</h4>
+          <div style="font-size:12px;color:var(--text-sub);margin-bottom:6px;">세대 구성원을 고르면 동선·문 간섭·필요 공간을 함께 봐드려요.</div>
+          <div class="inline-row" id="householdChips" style="margin-bottom:8px;">
+            <button type="button" class="type-chip btn-sm" data-hh="부부" style="padding:5px 9px;font-size:12px;">부부</button>
+            <button type="button" class="type-chip btn-sm selected" data-hh="유아·초등 자녀" style="padding:5px 9px;font-size:12px;">유아·초등 자녀</button>
+            <button type="button" class="type-chip btn-sm" data-hh="중고등 자녀" style="padding:5px 9px;font-size:12px;">중고등 자녀</button>
+            <button type="button" class="type-chip btn-sm" data-hh="1인 가구" style="padding:5px 9px;font-size:12px;">1인 가구</button>
+            <button type="button" class="type-chip btn-sm" data-hh="재택·서재" style="padding:5px 9px;font-size:12px;">재택·서재</button>
+            <button type="button" class="type-chip btn-sm" data-hh="반려동물" style="padding:5px 9px;font-size:12px;">반려동물</button>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="runAiAnalysisBtn" style="width:100%;">✨ 내 배치 AI 분석 보기</button>
+          <div id="aiAnalysisResult" class="hidden" style="margin-top:10px;background:#fff;border:1px solid var(--border-strong);border-radius:10px;padding:10px;font-size:12.5px;line-height:1.55;"></div>
+        </div>
+
+        <div class="sub-box">
           <h4>🛒 배치한 가구 사러가기</h4>
           <div id="placedFurnShopList" style="font-size:12px;color:var(--text-sub);">가구를 배치하면 여기에 쇼핑 링크가 모여요.</div>
         </div>
@@ -494,7 +509,8 @@
         config: 'rp_config_v2',
         rooms: 'rp_rooms_v2',
         openings: 'rp_openings_v2',
-        furniture: 'rp_furniture_v2'
+        furniture: 'rp_furniture_v2',
+        household: 'rp_household_v2'
       };
 
       const STANDARD_FURNITURE = [
@@ -509,7 +525,10 @@
         { name: '4인 식탁', w: 140, h: 80, color: '#e3c396' },
         { name: 'TV·거실장', w: 160, h: 40, color: '#b89668' },
         { name: '싱크대', w: 240, h: 65, color: '#cbd5e1' },
-        { name: '냉장고', w: 90, h: 75, color: '#e2e8f0' }
+        { name: '냉장고', w: 90, h: 75, color: '#e2e8f0' },
+        { name: '세탁기', w: 70, h: 75, color: '#e2e8f0' },
+        { name: '에어컨', w: 45, h: 45, color: '#f1f5f9' },
+        { name: '보일러', w: 60, h: 60, color: '#e2e8f0' }
       ];
 
       let state = {
@@ -518,6 +537,7 @@
         rooms: [],
         openings: [],
         furniture: [],
+        household: ['부부', '유아·초등 자녀'],
         selectedRoomId: null,
         selectedOpeningId: null,
         selectedFurnId: null,
@@ -533,10 +553,12 @@
           const rms = localStorage.getItem(STORAGE_KEYS.rooms);
           const ops = localStorage.getItem(STORAGE_KEYS.openings);
           const frn = localStorage.getItem(STORAGE_KEYS.furniture);
+          const hh = localStorage.getItem(STORAGE_KEYS.household);
           if (cfg) state.config = JSON.parse(cfg);
           if (rms) state.rooms = JSON.parse(rms);
           if (ops) state.openings = JSON.parse(ops);
           if (frn) state.furniture = JSON.parse(frn);
+          if (hh) state.household = JSON.parse(hh);
           if (state.rooms.length > 0) state.step = 2;
         } catch (e) {}
       }
@@ -822,6 +844,20 @@
           inner = `
             <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#c8a274" stroke="${stroke}" stroke-width="${sw}" />
             <rect x="${x + w * 0.15}" y="${y + h / 2 - 4}" width="${w * 0.7}" height="8" rx="2" fill="#1e293b" />`;
+        } else if (n.includes('세탁기')) {
+          inner = `
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#f1f5f9" stroke="${isSel ? '#2563eb' : '#475569'}" stroke-width="${sw}" />
+            <circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.max(8, Math.min(w, h) * 0.32)}" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4" />
+            <circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.max(4, Math.min(w, h) * 0.16)}" fill="#94a3b8" />`;
+        } else if (n.includes('에어컨')) {
+          inner = `
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="#f8fafc" stroke="${isSel ? '#2563eb' : '#0284c7'}" stroke-width="${sw}" />
+            <circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.max(6, Math.min(w, h) * 0.28)}" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.3" />`;
+        } else if (n.includes('보일러')) {
+          inner = `
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#e2e8f0" stroke="${isSel ? '#2563eb' : '#475569'}" stroke-width="${sw}" />
+            <circle cx="${x + w * 0.35}" cy="${y + h * 0.35}" r="4" fill="#ef4444" />
+            <rect x="${x + 8}" y="${y + h - 14}" width="${Math.max(12, w - 16)}" height="6" rx="2" fill="#94a3b8" />`;
         } else if (n.includes('옷장') || n.includes('책장')) {
           inner = `
             <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#d4b082" stroke="${stroke}" stroke-width="${sw}" />
@@ -1523,8 +1559,10 @@
 
       document.getElementById('addCustomFurnBtn').addEventListener('click', () => {
         const name = document.getElementById('customFurnName').value.trim() || '내 가구';
-        const w = Math.max(20, Math.min(500, Number(document.getElementById('customFurnW').value) || 120));
-        const h = Math.max(20, Math.min(500, Number(document.getElementById('customFurnH').value) || 60));
+        const rawW = Number(document.getElementById('customFurnW').value) || 120;
+        const rawH = Number(document.getElementById('customFurnH').value) || 60;
+        const w = Math.max(20, Math.min(600, Math.round(rawW / 10) * 10));
+        const h = Math.max(20, Math.min(600, Math.round(rawH / 10) * 10));
         addFurniture(name, w, h, '#d8c3a5');
         document.getElementById('customFurnName').value = '';
       });
@@ -1603,13 +1641,153 @@
         document.getElementById(id).addEventListener('change', (e) => {
           const f = state.furniture.find(x => x.id === state.selectedFurnId);
           if (!f) return;
-          const val = Math.max(20, Math.min(500, Number(e.target.value) || 60));
+          const raw = Number(e.target.value) || 60;
+          const val = Math.max(20, Math.min(600, Math.round(raw / 10) * 10));
           if (id === 'furnWInput') f.w = val; else f.h = val;
           saveKey(STORAGE_KEYS.furniture, state.furniture);
           render();
           syncFurnInspector();
         });
       });
+
+      // Household chips & AI Layout Analysis
+      function syncHouseholdUI() {
+        document.querySelectorAll('#householdChips [data-hh]').forEach(btn => {
+          btn.classList.toggle('selected', state.household.includes(btn.dataset.hh));
+        });
+      }
+      document.querySelectorAll('#householdChips [data-hh]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = btn.dataset.hh;
+          if (state.household.includes(val)) {
+            if (state.household.length > 1) state.household = state.household.filter(x => x !== val);
+          } else {
+            state.household.push(val);
+          }
+          saveKey(STORAGE_KEYS.household, state.household);
+          syncHouseholdUI();
+        });
+      });
+
+      function rectsOverlap(a, b) {
+        return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+      }
+
+      document.getElementById('runAiAnalysisBtn').addEventListener('click', () => {
+        const box = document.getElementById('aiAnalysisResult');
+        box.classList.remove('hidden');
+
+        if (state.furniture.length === 0) {
+          box.innerHTML = '<b>아직 배치된 가구가 없어요.</b><br>침대·소파·식탁 등을 몇 개 올려 두시면 동선과 세대 맞춤 분석을 바로 해드릴게요!';
+          return;
+        }
+
+        const warnings = [];
+        const adjustSuggestions = [];
+        const householdTips = [];
+
+        // 1. Door swing interference check
+        state.openings.filter(o => o.type === 'door').forEach(op => {
+          const rm = state.rooms.find(r => r.id === op.roomId);
+          if (!rm) return;
+          const wallLen = (op.wall === 'top' || op.wall === 'bottom') ? rm.w : rm.h;
+          const len = Math.min(op.len, Math.max(30, wallLen - 16));
+          const pos = typeof op.pos === 'number' ? op.pos : 0.5;
+          const offset = 8 + Math.max(0, wallLen - len - 16) * pos;
+          const swing = len * 0.78;
+          const inward = !op.flip;
+          let zone = { x: rm.x, y: rm.y, w: swing, h: swing };
+          if (op.wall === 'bottom') zone = { x: rm.x + offset, y: inward ? rm.y + rm.h - swing : rm.y + rm.h, w: swing, h: swing };
+          else if (op.wall === 'top') zone = { x: rm.x + offset, y: inward ? rm.y : rm.y - swing, w: swing, h: swing };
+          else if (op.wall === 'left') zone = { x: inward ? rm.x : rm.x - swing, y: rm.y + offset, w: swing, h: swing };
+          else zone = { x: inward ? rm.x + rm.w - swing : rm.x + rm.w, y: rm.y + offset, w: swing, h: swing };
+
+          state.furniture.forEach(f => {
+            if (rectsOverlap(zone, f)) {
+              warnings.push(`🚪 <b>${escapeHtml(rm.name)}</b> 문 열림 반경에 <b>${escapeHtml(f.name)}</b>이(가) 겹쳐요. 문 여닫을 때 걸릴 수 있어요.`);
+            }
+          });
+        });
+
+        // 2. Furniture-to-furniture overlap & room density check
+        for (let i = 0; i < state.furniture.length; i++) {
+          for (let j = i + 1; j < state.furniture.length; j++) {
+            if (rectsOverlap(state.furniture[i], state.furniture[j])) {
+              warnings.push(`⚠️ <b>${escapeHtml(state.furniture[i].name)}</b>와 <b>${escapeHtml(state.furniture[j].name)}</b>이(가) 서로 겹쳐 있어요.`);
+            }
+          }
+        }
+
+        // Room occupancy & clearance analysis
+        state.rooms.forEach(rm => {
+          if (rm.kind === 'bath' || rm.kind === 'hall' || rm.kind === 'entry') return;
+          const inside = state.furniture.filter(f =>
+            f.x + f.w / 2 >= rm.x && f.x + f.w / 2 <= rm.x + rm.w &&
+            f.y + f.h / 2 >= rm.y && f.y + f.h / 2 <= rm.y + rm.h
+          );
+          if (inside.length === 0) {
+            if (rm.kind === 'room' || rm.kind === 'living') {
+              adjustSuggestions.push(`➕ <b>${escapeHtml(rm.name)}</b>(${rm.w}×${rm.h}cm)이 비어 있어요. ${rm.kind === 'living' ? '소파나 식탁' : '침대·수납장'} 배치를 검토해 보세요.`);
+            }
+            return;
+          }
+          const roomArea = rm.w * rm.h;
+          const furnArea = inside.reduce((acc, f) => acc + f.w * f.h, 0);
+          const ratio = Math.round((furnArea / roomArea) * 100);
+
+          if (ratio > 62) {
+            adjustSuggestions.push(`📉 <b>${escapeHtml(rm.name)}</b> 가구 점유율이 <b>${ratio}%</b>로 빽빽해요. 이동 동선 확보를 위해 가구 폭을 10~20cm 줄이거나 수납장을 한 곳으로 모으는 게 좋아요.`);
+          } else if (ratio < 25 && rm.w >= 260) {
+            adjustSuggestions.push(`📈 <b>${escapeHtml(rm.name)}</b> 여유 공간이 충분해요(점유율 ${ratio}%). 수납장이나 책상을 조금 더 넉넉한 치수로 늘려도 됩니다.`);
+          }
+        });
+
+        // 3. Household-specific recommendations
+        const hasChild = state.household.includes('유아·초등 자녀');
+        const hasTeen = state.household.includes('중고등 자녀');
+        const hasCouple = state.household.includes('부부');
+        const hasWfh = state.household.includes('재택·서재');
+        const hasPet = state.household.includes('반려동물');
+
+        const furnNames = state.furniture.map(f => f.name).join(' ');
+
+        if (hasChild) {
+          if (!furnNames.includes('책상')) {
+            householdTips.push('👧 <b>유아·초등 자녀</b>: 아이 책상(120×60cm)과 책장 자리를 창가 쪽으로 먼저 잡아 두면 학습 동선이 잡혀요.');
+          }
+          if (furnNames.includes('2층 침대') || furnNames.includes('침대')) {
+            householdTips.push('🛡️ <b>유아·초등 안전</b>: 침대·식탁 모서리 주변은 최소 60cm 이상 통로를 남기고, 창문 바로 아래 침대 배치는 피하는 게 안전해요.');
+          }
+        }
+        if (hasTeen) {
+          householdTips.push('📚 <b>중고등 자녀</b>: 침대와 책상을 시야가 겹치지 않게 등지거나 파티션처럼 띄워 두면 집중력이 훨씬 좋아요.');
+        }
+        if (hasCouple && !furnNames.includes('옷장')) {
+          householdTips.push('👔 <b>부부 수납</b>: 침실 한쪽 벽에 옷장(폭 100~160cm)을 고정해 두면 계절 옷 수납이 편해져요.');
+        }
+        if (hasWfh) {
+          householdTips.push('💻 <b>재택·서재</b>: 책상은 창문을 등지지 않고 측면으로 두어야 화면 눈부심이 줄어들어요.');
+        }
+        if (hasPet) {
+          householdTips.push('🐾 <b>반려동물</b>: 거실 중앙에 최소 90cm 이상 뛴 자리를 남기고, 전선·보일러 주변은 접근이 어렵게 막아 두는 게 좋아요.');
+        }
+
+        let out = `<div style="font-weight:700;color:var(--primary);margin-bottom:6px;">📋 ${escapeHtml(state.household.join(' · '))} 기준 맞춤 분석</div>`;
+        if (warnings.length > 0) {
+          out += `<div style="margin-bottom:8px;"><b>🚨 동선·간섭 체크</b><br>${warnings.slice(0, 5).join('<br>')}</div>`;
+        } else {
+          out += `<div style="margin-bottom:8px;color:#059669;">✅ <b>문 열림·가구 겹침</b> 문제없이 깔끔하게 배치되었어요!</div>`;
+        }
+        if (adjustSuggestions.length > 0) {
+          out += `<div style="margin-bottom:8px;"><b>📐 줄이거나 늘릴 부분</b><br>${adjustSuggestions.join('<br>')}</div>`;
+        }
+        if (householdTips.length > 0) {
+          out += `<div><b>🏠 세대 구성원 맞춤 제안</b><br>${householdTips.join('<br>')}</div>`;
+        }
+        box.innerHTML = out;
+      });
+
+      syncHouseholdUI();
 
       document.getElementById('rotateFurnBtn').addEventListener('click', () => {
         const f = state.furniture.find(x => x.id === state.selectedFurnId);
